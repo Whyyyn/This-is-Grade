@@ -7,6 +7,7 @@ Cloudflare Pages + Pages Functions version of the WebTESS grade dashboard.
 - Runs the dashboard as a static Cloudflare Pages site.
 - Uses `/api/scrape` as a Pages Function to log in to WebTESS temporarily.
 - Returns course grades and assignment-level details to the browser.
+- Shows WebTESS's Recent activity report in its own popup after connecting, with a toolbar button to reopen it. Refreshes update the report without reopening it; activity failures do not block grades.
 - Does not store WebTESS passwords unless the user explicitly enables the five-person realtime notification beta.
 - Does not include any personal grades or debug files.
 - Saves optional grade history only as browser-encrypted ciphertext.

@@ -1,6 +1,7 @@
 const DEFAULT_URL = 'https://harts.systems/webtess/parent.jsp';
 const LOGIN_URL = 'https://harts.systems/webtess/login';
 const DETAIL_API_URL = 'https://harts.systems/webtess/gradebook';
+const ACTIVITY_API_URL = 'https://harts.systems/webtess/process_data_servlet';
 const USER_AGENT = 'Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X) AppleWebKit/605.1.15';
 const BASE_HEADERS = {
   'User-Agent': USER_AGENT,
@@ -41,7 +42,7 @@ export async function scrapeGrades(options) {
   return result.grades;
 }
 
-export async function scrapeGradesWithSession({ email, password, sessionCookie = '', url = DEFAULT_URL }) {
+export async function scrapeGradesWithSession({ email, password, sessionCookie = '', url = DEFAULT_URL, includeRecentActivity = false }) {
   if (!sessionCookie && (!email || !password)) throw new WebtessError('missing_credentials');
   const session = createCookieSession(sessionCookie);
   const parentUrl = normalizeParentUrl(url);
@@ -53,10 +54,10 @@ export async function scrapeGradesWithSession({ email, password, sessionCookie =
     savebutton: 'Click to sign in'
   });
 
-  let courses = sessionCookie ? await fetchCourses(session, parentUrl, 0) : [];
+  let parent = sessionCookie ? await fetchParentPage(session, parentUrl, 0) : { courses: [] };
   let authenticatedWithPassword = false;
 
-  if (!courses.length && email && password) {
+  if (!parent.courses.length && email && password) {
     for (let attempt = 1; attempt <= 3; attempt++) {
       await session.request(LOGIN_URL, {
         method: 'POST',
@@ -69,17 +70,23 @@ export async function scrapeGradesWithSession({ email, password, sessionCookie =
         }
       }, 'login');
       authenticatedWithPassword = true;
-      courses = await fetchCourses(session, parentUrl, attempt);
-      if (courses.length) break;
+      parent = await fetchParentPage(session, parentUrl, attempt);
+      if (parent.courses.length) break;
       await sleep(250 * attempt);
     }
   }
 
-  if (!courses.length) {
+  if (!parent.courses.length) {
     throw new WebtessError('courses_not_found', { stage: 'courses' });
   }
 
-  const results = await Promise.all(courses.map((course) => fetchCourseGrade(session, course)));
+  // Activity is optional: a report failure must never prevent grades from loading.
+  const [results, recentActivity] = await Promise.all([
+    Promise.all(parent.courses.map((course) => fetchCourseGrade(session, course))),
+    includeRecentActivity
+      ? fetchRecentActivity(session, parent.activityParams).catch(() => ({ available: false, items: [] }))
+      : undefined
+  ]);
   const grades = results.filter((result) => result.score !== null || result.assignments.length);
   if (!grades.length) {
     throw new WebtessError('marks_not_found', { stage: 'gradebook' });
@@ -87,11 +94,12 @@ export async function scrapeGradesWithSession({ email, password, sessionCookie =
   return {
     grades: dedupeGrades(grades),
     sessionCookie: session.cookieHeader(),
-    authenticatedWithPassword
+    authenticatedWithPassword,
+    ...(includeRecentActivity ? { recentActivity } : {})
   };
 }
 
-async function fetchCourses(session, url, attempt) {
+async function fetchParentPage(session, url, attempt) {
   const parentResponse = await session.request(withCacheBust(url || DEFAULT_URL, attempt), {
     headers: {
       ...BASE_HEADERS,
@@ -101,7 +109,45 @@ async function fetchCourses(session, url, attempt) {
   const html = await readResponseText(parentResponse, 'courses');
   // An expired saved session may still be recovered by logging in below.
   if (attempt >= 3) assertNotLoginPage(html, 'courses');
-  return extractGradebookButtons(html);
+  return { courses: extractGradebookButtons(html), activityParams: extractRecentActivityParams(html) };
+}
+
+function extractRecentActivityParams(html) {
+  const fields = new Map();
+  for (const [tag] of html.matchAll(/<input\b[^>]*>/gi)) {
+    const attributes = new Map([...tag.matchAll(/\b(name|id|value)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi)]
+      .map((match) => [match[1].toLowerCase(), decodeHtmlEntities(match[2] ?? match[3] ?? match[4])]));
+    const name = attributes.get('name') || attributes.get('id');
+    if (['parentpage_stid', 'parentpage_rp'].includes(name)) fields.set(name, attributes.get('value') || '');
+  }
+  const stid = fields.get('parentpage_stid');
+  return stid ? { stid, rp: fields.get('parentpage_rp') || '' } : null;
+}
+
+async function fetchRecentActivity(session, params) {
+  if (!params) return { available: false, items: [] };
+  const query = new URLSearchParams({ cmd: 'recentactivity', ...params });
+  const response = await session.request(ACTIVITY_API_URL + '?' + query, {
+    method: 'POST',
+    headers: { ...BASE_HEADERS, 'Referer': DEFAULT_URL }
+  }, 'recent_activity');
+  const html = await readResponseText(response, 'recent_activity');
+  assertNotLoginPage(html, 'recent_activity');
+  const items = parseRecentActivity(html);
+  return { available: items !== null, items: items || [] };
+}
+
+export function parseRecentActivity(html) {
+  const report = String(html || '').replace(/!!\s*$/, '').trim();
+  if (/^(?:NA|No results for this report)\s*\.?$/i.test(cleanHtml(report))) return [];
+  if (!/<table\b/i.test(report)) return null;
+  const rows = extractLeafTableRows(report);
+  const items = rows.flatMap((row) => {
+    const cells = [...row.innerHtml.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((cell) => cleanHtml(cell[1]));
+    if (cells.length !== 3 || cells.some((cell) => !cell) || !/^\d{4}-\d{2}-\d{2}(?:\s.*)?$/.test(cells[2])) return [];
+    return [{ subject: cells[0], type: cells[1], date: cells[2] }];
+  });
+  return rows.some((row) => /<td\b/i.test(row.innerHtml)) && !items.length ? null : items;
 }
 
 async function readResponseText(response, stage) {

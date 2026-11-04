@@ -16,10 +16,12 @@ export async function onRequestPost(context) {
     const body = await context.request.json();
     const email = String(body.email || '').trim();
     const password = String(body.password || '');
+    const includeRecentActivity = body.includeRecentActivity === true;
     const scraped = await scrapeGradesWithSession({
       email,
       password,
-      url: String(body.url || 'https://harts.systems/webtess/parent.jsp')
+      url: String(body.url || 'https://harts.systems/webtess/parent.jsp'),
+      includeRecentActivity
     });
     const grades = scraped.grades;
     await refreshRealtimeAccount(context, body.realtimeDeviceId, email, password, scraped).catch(() => null);
@@ -30,7 +32,7 @@ export async function onRequestPost(context) {
     } catch {
       extraHeaders['X-History-Disabled'] = 'missing-session-secret';
     }
-    return json(grades, 200, extraHeaders);
+    return json(includeRecentActivity ? { grades, recentActivity: scraped.recentActivity } : grades, 200, extraHeaders);
   } catch (error) {
     const known = error instanceof WebtessError;
     const code = known ? error.code : 'internal_error';

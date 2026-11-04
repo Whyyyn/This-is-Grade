@@ -104,3 +104,15 @@ test('a history failure releases controls so another refresh can run', async () 
   await f.controller.submit(inputs);
   assert.equal(f.calls.filter((call) => call === 'scrape').length, 2);
 });
+
+test('passes the activity response and account to the success handler before history completes', async () => {
+  const response = { ...result, recentActivity: { available: true, items: [] } };
+  const received = [];
+  const f = fixture({
+    scrape: async () => response,
+    onSuccess: (...args) => received.push(args),
+    updateHistory: async () => { assert.deepEqual(received, [[response, inputs]]); }
+  });
+  await f.controller.submit(inputs);
+  assert.deepEqual(received, [[response, inputs]]);
+});

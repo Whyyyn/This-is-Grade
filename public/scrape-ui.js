@@ -28,7 +28,7 @@ export function createScrapeController({
         ]);
         clearTimeout(timer);
         updateGrades(result.grades);
-        onSuccess();
+        onSuccess(result, inputs);
         // A browser password prompt must never hold the grade/history flow open.
         void Promise.resolve().then(() => saveCredential(inputs.email, inputs.password)).then((result) => {
           if (attempt === revision && ['timeout', 'failed'].includes(result)) onNotice(result);

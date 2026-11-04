@@ -14,6 +14,7 @@ import { createGradeCelebration } from './grade-celebration.js';
 import { diffGradeSnapshots } from './grade-changes.js';
 import { sanitizeSnapshot, historyPoints, historyEventsForPoint } from './grade-history.js';
 import { createScrapeController } from './scrape-ui.js';
+import { createRecentActivityController } from './recent-activity.js';
 
 const state = {
   grades: [],
@@ -110,6 +111,13 @@ const els = {
 
 const CHANGELOG_API = 'https://api.github.com/repos/Whyyyn/This-is-Grade/commits?sha=main&per_page=100';
 const gradeCelebration = createGradeCelebration();
+const recentActivity = createRecentActivityController({
+  dialog: document.querySelector('#recentActivityModal'),
+  button: document.querySelector('#recentActivityButton'),
+  closeButton: document.querySelector('#recentActivityCloseButton'),
+  list: document.querySelector('#recentActivityList'),
+  status: document.querySelector('#recentActivityStatus')
+});
 const CHANGELOG_URL = 'https://github.com/Whyyyn/This-is-Grade/commits/main/';
 const PUSH_DEVICE_ID_KEY = 'grade-push-device-id';
 let pushRegistrationPromise = null;
@@ -2036,12 +2044,16 @@ const scrapeController = createScrapeController({
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(inputs),
+      body: JSON.stringify({ ...inputs, includeRecentActivity: true }),
       signal
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '抓取失败');
-    return { grades: data, historyDisabled: Boolean(response.headers.get('X-History-Disabled')) };
+    return {
+      grades: Array.isArray(data) ? data : data.grades,
+      recentActivity: Array.isArray(data) ? null : data.recentActivity,
+      historyDisabled: Boolean(response.headers.get('X-History-Disabled'))
+    };
   },
   updateGrades(grades) {
     state.effortIsDemo = false;
@@ -2058,7 +2070,10 @@ const scrapeController = createScrapeController({
     els.credentialNotice.hidden = true;
     setStatus('抓取中');
   },
-  onSuccess: () => setStatus('抓取完成', 'ok'),
+  onSuccess(result, inputs) {
+    setStatus('抓取完成', 'ok');
+    recentActivity.update(result.recentActivity, inputs.email.trim().toLowerCase());
+  },
   onNotice(result) {
     els.credentialNoticeMessage.textContent = result === 'timeout'
       ? '成绩已更新。浏览器保存密码尚未完成，不影响继续查看成绩。'
