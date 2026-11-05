@@ -37,6 +37,7 @@
   --accent-strong: #7fd600;
   --market-up: #f05d6f;
   --market-down: #22c55e;
+  --market-flat: #8f8f8f;
   --line: color-mix(in srgb, var(--fg) 22%, transparent);
   --line-strong: color-mix(in srgb, var(--fg) 36%, transparent);
   --surface: color-mix(in srgb, var(--fg) 10%, transparent);
@@ -1566,6 +1567,11 @@ tbody tr:nth-child(even) td {
   --history-line-color: var(--market-down);
 }
 
+.history-summary[data-tone="flat"],
+.history-chart[data-tone="flat"] {
+  --history-line-color: var(--market-flat);
+}
+
 .history-svg {
   display: block;
   width: 100%;
@@ -1598,6 +1604,10 @@ tbody tr:nth-child(even) td {
   --history-segment-color: var(--market-down);
 }
 
+.history-line[data-tone="flat"] {
+  --history-segment-color: var(--market-flat);
+}
+
 .history-area {
   fill: url(#historyAreaGradient);
   color: var(--history-line-color);
@@ -1615,6 +1625,10 @@ tbody tr:nth-child(even) td {
 
 .history-event-target[data-tone="loss"] {
   --history-point-color: var(--market-down);
+}
+
+.history-event-target[data-tone="flat"] {
+  --history-point-color: var(--market-flat);
 }
 
 .history-event-hitbox {
@@ -1697,6 +1711,10 @@ tbody tr:nth-child(even) td {
 
 .history-tooltip[data-tone="loss"] {
   --history-event-color: var(--market-down);
+}
+
+.history-tooltip[data-tone="flat"] {
+  --history-event-color: var(--market-flat);
 }
 
 .history-tooltip[hidden] {
