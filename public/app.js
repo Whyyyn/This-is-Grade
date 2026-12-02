@@ -841,14 +841,24 @@ function renderPicker() {
     button.className = 'subject-chip';
     button.dataset.active = selected;
     button.setAttribute('aria-pressed', selected ? 'true' : 'false');
-    button.setAttribute('aria-label', `${selected ? '已选' : '未选'} · ${grade.subject} ${formatCourseScore(grade.score)}`);
+    button.setAttribute('aria-label', `${selected ? '已选' : '未选'} · ${grade.subject} ${formatCourseScore(grade.score)}${Number.isFinite(grade.score) ? `，原始总分 ${grade.score}` : ''}`);
     const subject = document.createElement('span');
     subject.className = 'subject-chip-name';
     subject.textContent = grade.subject;
     const score = document.createElement('span');
     score.className = 'subject-chip-score';
     score.textContent = formatCourseScore(grade.score);
-    button.append(subject, document.createTextNode(' '), score);
+    const scores = document.createElement('span');
+    scores.className = 'subject-chip-scores';
+    scores.append(score);
+    if (Number.isFinite(grade.score)) {
+      const rawScore = document.createElement('span');
+      rawScore.className = 'subject-chip-raw-score';
+      rawScore.textContent = String(grade.score);
+      rawScore.setAttribute('aria-hidden', 'true');
+      scores.append(rawScore);
+    }
+    button.append(subject, document.createTextNode(' '), scores);
     const meta = document.createElement('span');
     meta.className = 'sterile-only subject-chip-meta';
     meta.textContent = `${grade.assignments.length} 项成绩`;

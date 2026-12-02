@@ -565,6 +565,28 @@ button:hover {
   white-space: nowrap;
 }
 
+.subject-chip-scores {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.subject-chip-score {
+  font-size: 1.35em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.subject-chip-raw-score {
+  color: color-mix(in srgb, currentColor 55%, transparent);
+  font-size: 0.85em;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
 .subject-chip:hover {
   color: #050505;
   border-color: var(--accent);
