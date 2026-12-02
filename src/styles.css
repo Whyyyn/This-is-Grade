@@ -3878,6 +3878,10 @@ dialog.recent-activity-modal {
 
 /* Mobile dashboard: preserve information density without horizontal page UI. */
 @media (max-width: 980px) {
+  :root[data-theme="hacker"] .grade-table {
+    min-width: 0;
+  }
+
   .workspace,
   :root[data-theme="hacker"] .workspace {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3896,160 +3900,87 @@ dialog.recent-activity-modal {
     text-size-adjust: 100%;
   }
 
-  body {
-    font-size: 14px;
-    line-height: 1.35;
-  }
-
   .shell,
   :root[data-theme="hacker"] .shell {
-    width: auto;
-    margin-right: 6px;
-    margin-left: 6px;
-    padding-top: 6px;
-    padding-bottom: 24px;
+    margin-inline: 10px;
+    padding-block: 10px 24px;
   }
 
   .workspace,
   :root[data-theme="hacker"] .workspace {
-    gap: 6px;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "login" "average" "details" "history" "prediction";
+    gap: 12px;
   }
 
-  .topbar,
-  :root[data-theme="hacker"] .topbar {
+  .topbar {
+    flex-wrap: wrap;
     align-items: center;
-    padding: 8px;
-    gap: 8px;
-    margin-bottom: 7px;
+  }
+
+  .top-actions {
+    margin-inline-start: auto;
+    align-self: center;
   }
 
   h1 {
-    font-size: clamp(28px, 8.5vw, 38px);
-    white-space: nowrap;
+    font-size: clamp(30px, 8vw, 42px);
   }
 
-  h1 span {
-    display: inline;
-    margin-left: 2px;
-  }
-
-  .login-panel,
   .average-panel,
-  .prediction-panel,
-  .history-panel,
-  .table-panel {
-    padding: 8px;
-  }
-
-  .average-panel {
-    align-self: start;
-    min-height: 0;
-  }
-
   .table-panel {
     min-height: 0;
   }
 
   .panel-head {
-    gap: 4px;
-    margin-bottom: 7px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
-  :root[data-theme="webtess"] .panel-head {
-    margin: -8px -8px 7px;
-    padding: 6px 7px;
-  }
-
-  h2 {
-    font-size: 14px;
+  .average-panel .average-actions > .layout-actions {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
   }
 
   .status {
-    min-height: 22px;
-    max-width: 90px;
-    padding: 2px 6px;
-    font-size: 10px;
+    max-width: 100%;
+    white-space: normal;
   }
 
-  label {
-    gap: 4px;
-    margin-bottom: 8px;
+  :root[data-theme] .shell :is(input:not([type=range]), select) {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 16px;
   }
 
-  label span,
-  .predict-grid label span {
-    font-size: 10px;
+  :root[data-theme] .shell :is(.icon-button, .compact, .primary, .prediction-help-toggle) {
+    min-height: 44px;
   }
 
-  input,
-  select {
-    min-height: 34px;
-    padding: 6px;
-    font-size: 12px;
-  }
-
-  button {
-    min-height: 36px;
-    font-size: 12px;
-  }
-
-  .primary {
-    min-height: 36px;
-    font-size: 12px;
-  }
-
-  .compact {
-    min-height: 30px;
-    padding: 0 8px;
-    font-size: 11px;
-  }
-
-  .icon-button {
-    width: 38px;
-    height: 38px;
-    font-size: 17px;
+  :root[data-theme] .shell .top-actions .icon-button {
+    width: 44px;
+    height: 44px;
   }
 
   .average-value {
-    margin: 4px 0;
-    font-size: clamp(46px, 15vw, 64px);
-  }
-
-  .muted,
-  .layout-help p,
-  .legend-text small,
-  .empty-detail {
-    min-height: 0;
-    margin: 4px 0 7px;
-    font-size: 11px;
-    line-height: 1.3;
+    font-size: clamp(52px, 16vw, 76px);
   }
 
   .subject-picker {
-    gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 
-  .subject-chip {
-    flex: 0 0 auto;
-    min-height: 28px;
-    padding: 3px 5px;
-    font-size: 10px;
+  .subject-picker .inline-empty {
+    grid-column: 1 / -1;
   }
 
-  .layout-actions {
-    gap: 4px;
-    margin-top: 6px;
-  }
-
-  .layout-actions .compact {
-    min-height: 28px;
-  }
-
-  .layout-help {
-    flex: 1 1 100%;
-    min-height: 28px;
-    padding: 5px 7px;
+  :root[data-theme] .subject-picker .subject-chip {
+    min-height: 44px;
+    white-space: normal;
   }
 
   .detail-tabs {
@@ -4078,53 +4009,68 @@ dialog.recent-activity-modal {
     font-size: 9px;
   }
 
-  .details-wrap,
-  .nested {
-    overflow: visible;
-    touch-action: pan-y pinch-zoom;
-    -webkit-overflow-scrolling: auto;
-  }
-
-  .details-wrap > table,
-  .assignment-table,
-  :root[data-theme="hacker"] table {
+  /* Keep the column headers available to assistive technology while each
+     assignment uses the full line for its category and description. */
+  .details-wrap > .grade-table,
+  .details-wrap > .grade-table tbody {
+    display: block;
     width: 100%;
-    min-width: 0 !important;
-    table-layout: fixed;
-  }
-
-  .grade-col-assignment {
-    width: 27%;
-  }
-
-  .grade-col-description {
-    width: 31%;
-  }
-
-  .grade-col-score {
-    width: 17%;
-  }
-
-  .grade-col-percent {
-    width: 14%;
-  }
-
-  .grade-col-weight {
-    width: 11%;
-  }
-
-  .details-wrap > table th,
-  .details-wrap > table td,
-  .assignment-table th,
-  .assignment-table td {
-    width: auto;
     min-width: 0;
-    padding: 5px 3px;
-    font-size: 9px;
-    line-height: 1.18;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  }
+
+  .grade-table colgroup {
+    display: none;
+  }
+
+  .details-wrap > .grade-table thead {
+    @apply sr-only;
+  }
+
+  .details-wrap > .grade-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .details-wrap > .grade-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .details-wrap > .grade-table .course-total-row {
+    background: var(--surface);
+  }
+
+  :root[data-theme] .details-wrap .grade-table tbody tr > :is(th, td) {
+    display: block;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 14px;
+    line-height: 1.45;
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .grade-table tbody tr > :nth-child(-n+2) {
+    grid-column: 1 / -1;
+  }
+
+  .grade-table tbody tr > :nth-child(2) {
+    font-weight: 650;
+  }
+
+  .details-wrap > .grade-table td[data-label]::before {
+    content: attr(data-label) / "";
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 400;
+    opacity: .75;
   }
 
   .assignment-chart {
@@ -4134,65 +4080,24 @@ dialog.recent-activity-modal {
 
   .donut-layout,
   :root[data-theme="hacker"] .donut-layout {
-    grid-template-columns: 104px minmax(0, 1fr);
-    gap: 7px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 
   .donut,
   :root[data-theme="hacker"] .donut {
-    width: 104px;
-    align-self: start;
+    width: min(150px, 100%);
+    margin-inline: auto;
   }
 
   .donut-legend {
-    grid-template-columns: 1fr;
-    gap: 3px;
-    max-height: 154px;
-    padding-right: 2px;
+    max-height: 210px;
     overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-  }
-
-  .legend-item {
-    grid-template-columns: 10px minmax(0, 1fr);
-    gap: 5px;
-    min-height: 30px;
-    padding: 4px;
-  }
-
-  .legend-swatch {
-    width: 10px;
-    height: 10px;
-    margin-top: 2px;
-  }
-
-  .legend-text {
-    gap: 1px;
-  }
-
-  .legend-text strong,
-  .legend-text small {
-    font-size: 9px;
-    line-height: 1.15;
-  }
-
-  .chart-detail {
-    margin: 0;
-    padding-top: 5px;
-    font-size: 10px;
   }
 
   .predict-grid {
-    gap: 4px;
-  }
-
-  .predict-grid input,
-  .predict-grid select {
-    min-height: 38px;
-    padding: 6px 5px;
-    font-size: 11px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
 
   .prediction-results strong {
@@ -4319,8 +4224,7 @@ dialog.recent-activity-modal {
   }
 }
 
-/* A very narrow desktop window benefits from stacking the two lead cards.
-   The intentionally dense phone layout below 560px remains unchanged. */
+/* Stack the lead cards on small tablets as well. */
 @media (min-width: 561px) and (max-width: 720px) {
   .workspace,
   :root[data-theme="hacker"] .workspace {

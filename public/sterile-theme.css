@@ -172,7 +172,7 @@
 :root[data-theme="sterile"] .assignment-breakdown { display: block; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: #fafafa; }
 .breakdown-heading h3 { margin: 0; color: #18181b; font-size: 13px; font-weight: 600; }
 .breakdown-heading p { margin: 4px 0 0; color: #71717a; font-size: 10px; }
-:root[data-theme="sterile"] .grade-table { width: 100%; min-width: 720px !important; }
+:root[data-theme="sterile"] .grade-table { width: 100%; min-width: 720px; }
 :root[data-theme="sterile"] th { padding: 12px 16px; color: #71717a; background: #fafafa; font-size: 11px; font-weight: 500; letter-spacing: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-theme="sterile"] td { padding: 13px 16px; font-size: 12px; line-height: 1.7; font-variant-numeric: tabular-nums; }
 :root[data-theme="sterile"] .grade-table :is(th, td) { word-break: normal; overflow-wrap: break-word; }
@@ -237,11 +237,11 @@
   :root[data-theme="sterile"] .average-actions { flex-wrap: wrap; gap: 8px; }
   :root[data-theme="sterile"] .table-scroll-note { display: block; margin: 0 0 10px; color: #71717a; font-size: 10px; }
   :root[data-theme="sterile"] :is(#gradeHistory, #gradePrediction, #gradeDetails, #overview) { scroll-margin-top: 135px; }
-  .sterile-masthead-inner { flex-wrap: wrap; gap: 17px; width: calc(100% - 40px); padding: 18px 0 12px; }
+  .sterile-masthead-inner { flex-wrap: wrap; gap: 4px; width: calc(100% - 40px); padding: 8px 0 4px; }
   .sterile-brand { width: auto; font-size: 16px; }
-  :root[data-theme="sterile"] .sterile-guide { position: absolute; right: 16px; top: 17px; font-size: 11px; }
+  :root[data-theme="sterile"] .sterile-guide { position: absolute; right: 16px; top: 5px; min-height: 44px; font-size: 11px; }
   .sterile-nav { width: 100%; justify-content: space-between; gap: 0; }
-  .sterile-nav a { padding: 6px 10px; font-size: 12px; }
+  .sterile-nav a { display: grid; place-items: center; min-height: 44px; padding: 4px 8px; font-size: 13px; }
   :root[data-theme="sterile"] .shell { width: calc(100% - 40px); padding-top: 25px; }
   :root[data-theme="sterile"] .workspace { grid-template-columns: 1fr; grid-template-areas: "login" "average" "details" "history" "prediction"; gap: 18px; }
   :root[data-theme="sterile"] .topbar { gap: 12px; margin-bottom: 20px; }
@@ -260,7 +260,7 @@
   :root[data-theme="sterile"] .login-panel { grid-template-columns: 1fr; }
   :root[data-theme="sterile"] .login-panel .panel-head { grid-column: 1; grid-row: auto; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 6px; }
   :root[data-theme="sterile"] .sterile-login-note { grid-column: 1; }
-  :root[data-theme="sterile"] .detail-content { grid-template-columns: 1fr; }
+  :root[data-theme="sterile"] .detail-content { grid-template-columns: minmax(0, 1fr); }
   :root[data-theme="sterile"] .prediction-walkthrough { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   :root[data-theme="sterile"] .detail-tabs { display: none; }
   :root[data-theme="sterile"] .detail-select-field { display: grid; }
@@ -273,13 +273,27 @@
   :root[data-theme="sterile"] .theme-option { min-height: 75px; }
   :root[data-theme="sterile"] .settings-modal { padding: 22px; }
 }
+@media (max-width: 560px) {
+  :root[data-theme="sterile"] .shell { margin-inline: auto; padding-top: 16px; }
+  :root[data-theme="sterile"] .workspace { gap: 12px; }
+  :root[data-theme="sterile"] .topbar { margin-bottom: 12px; }
+  :root[data-theme="sterile"] .panel { padding: 14px; }
+  :root[data-theme="sterile"] .changelog-card { padding: 0; }
+  :root[data-theme="sterile"] .grade-table { min-width: 0; }
+  :root[data-theme="sterile"] .table-scroll-note,
+  :root[data-theme="sterile"] .sterile-empty-courses { display: none; }
+  :root[data-theme="sterile"] .average-actions { display: contents; }
+  :root[data-theme="sterile"] .average-overview { padding: 14px; }
+  :root[data-theme="sterile"] .subject-chip { min-height: 94px; padding: 10px; }
+  :root[data-theme="sterile"] .subject-chip-name { font-size: 13px; min-height: 0; }
+  :root[data-theme="sterile"] .subject-chip-score { font-size: 23px; }
+  :root[data-theme="sterile"] .assignment-breakdown { padding: 12px; }
+}
 @media (max-width: 420px) {
   :root[data-theme="sterile"] .shell, .sterile-masthead-inner { width: calc(100% - 28px); }
-  :root[data-theme="sterile"] :is(.login-panel, .average-panel, .history-panel, .prediction-panel, .table-panel) { padding: 19px; }
   :root[data-theme="sterile"] h1.sterile-title { font-size: 22px; }
   :root[data-theme="sterile"] .top-actions { gap: 5px; }
   :root[data-theme="sterile"] .icon-button { width: 32px; height: 32px; min-height: 32px; }
-  :root[data-theme="sterile"] .subject-chip { padding: 13px; font-size: 11px; }
   :root[data-theme="sterile"] .prediction-walkthrough { grid-template-columns: 1fr; }
   :root[data-theme="sterile"] .connection-fields { grid-template-columns: 1fr; }
   :root[data-theme="sterile"] .sterile-empty-courses { grid-template-columns: repeat(2, minmax(0, 1fr)); }

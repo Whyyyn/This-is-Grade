@@ -156,7 +156,7 @@
           <p class="sterile-only table-scroll-note">横向滚动查看全部列</p>
           <div class="detail-content">
           <div class="table-wrap details-wrap">
-            <table class="grade-table">
+            <table class="grade-table" role="table" aria-label="科目明细">
               <colgroup>
                 <col class="grade-col-assignment" />
                 <col class="grade-col-description" />
@@ -164,16 +164,16 @@
                 <col class="grade-col-percent" />
                 <col class="grade-col-weight" />
               </colgroup>
-              <thead>
-                <tr>
-                  <th>作业</th>
-                  <th>描述</th>
-                  <th>得分</th>
-                  <th>百分比</th>
-                  <th>权重</th>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">作业</th>
+                  <th role="columnheader" scope="col">描述</th>
+                  <th role="columnheader" scope="col">得分</th>
+                  <th role="columnheader" scope="col">百分比</th>
+                  <th role="columnheader" scope="col">权重</th>
                 </tr>
               </thead>
-              <tbody id="gradeRows"></tbody>
+              <tbody id="gradeRows" role="rowgroup"></tbody>
             </table>
           </div>
           <aside class="assignment-breakdown">

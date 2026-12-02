@@ -1050,54 +1050,61 @@ function renderTable() {
   const selectedGrades = getSelectedGrades();
   const grade = selectedGrades.find((item) => item.subject === state.detailSubject);
   if (!grade) {
-    const row = document.createElement('tr');
-    const cell = document.createElement('td');
+    const row = insertGradeRow();
+    const cell = row.insertCell();
+    cell.setAttribute('role', 'cell');
     cell.colSpan = 5;
     cell.className = 'empty-detail';
     cell.textContent = state.grades.length ? '选择展示的四门课后，这里会显示对应小成绩。' : '抓取成绩后显示小成绩明细。';
-    row.append(cell);
-    els.gradeRows.append(row);
     return;
   }
 
-  const totalRow = document.createElement('tr');
+  const totalRow = insertGradeRow();
   totalRow.className = 'course-total-row';
   const totalLabel = document.createElement('th');
   totalLabel.scope = 'row';
+  totalLabel.setAttribute('role', 'rowheader');
   totalLabel.textContent = '总分';
   totalRow.append(totalLabel);
   appendCell(totalRow, grade.subject);
   appendCell(totalRow, Number.isFinite(grade.score) ? String(grade.score) : '暂无总评', 'course-total-score');
   appendCell(totalRow, Number.isFinite(grade.score) ? grade.score + '%' : '—');
   appendCell(totalRow, '—');
-  els.gradeRows.append(totalRow);
 
   if (!grade.assignments.length) {
-    const row = document.createElement('tr');
+    const row = insertGradeRow();
     appendCell(row, '小成绩');
     appendCell(row, '暂无小成绩明细');
     appendCell(row, '--');
     appendCell(row, '--');
     appendCell(row, '--');
-    els.gradeRows.append(row);
     return;
   }
 
   for (const item of grade.assignments) {
-    const row = document.createElement('tr');
+    const row = insertGradeRow();
     appendCell(row, item.category);
     appendCell(row, item.title || '—');
     appendCell(row, formatPoints(item));
     appendCell(row, roundHundredths(item.scorePercent) + '%');
     appendCell(row, roundHundredths(item.itemWeight) + '%');
-    els.gradeRows.append(row);
   }
+}
+
+function insertGradeRow() {
+  const row = els.gradeRows.insertRow();
+  row.setAttribute('role', 'row');
+  return row;
 }
 
 function appendCell(row, value, className = '') {
   const cell = document.createElement('td');
   if (className) cell.className = className;
+  cell.setAttribute('role', 'cell');
   cell.textContent = value;
+  if (row.parentElement === els.gradeRows && row.cells.length >= 2) {
+    cell.dataset.label = row.closest('table').tHead.rows[0].cells[row.cells.length].textContent;
+  }
   row.append(cell);
 }
 
