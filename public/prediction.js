@@ -1,7 +1,8 @@
 export function getPredictionCategories(grade) {
-  if (!grade) return [];
+  if (!grade || grade.spreadsheets?.length > 1) return [];
   const groups = new Map();
   for (const item of grade.assignments || []) {
+    if (item.excused) continue;
     // Match the two-decimal weight shown in the assignment table.
     const itemWeight = Math.round((item.itemWeight + Number.EPSILON) * 100) / 100;
     const key = 'weight:' + itemWeight;

@@ -2,6 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPredictionCategories, predictCourseScore } from '../public/prediction.js';
 
+test('keeps excused scores out of predictions and skips ambiguous multi-sheet totals', () => {
+  const grade = {
+    score: 90,
+    assignments: [
+      { itemWeight: 20, scorePercent: 90 },
+      { itemWeight: 20, scorePercent: null, excused: true }
+    ]
+  };
+  assert.equal(getPredictionCategories(grade)[0].items.length, 1);
+  const multiSheet = { ...grade, spreadsheets: [{ id: '801' }, { id: '802' }] };
+  assert.deepEqual(getPredictionCategories(multiSheet), []);
+  assert.equal(predictCourseScore(multiSheet, 'weight:20', 100), null);
+});
+
 const assignment = (categoryId, category, itemWeight, scorePercent) => ({ categoryId, category, itemWeight, scorePercent });
 
 test('merges separately named columns by weight and separates different weights with the same name', () => {

@@ -87,7 +87,7 @@ export async function scrapeGradesWithSession({ email, password, sessionCookie =
       ? fetchRecentActivity(session, parent.activityParams).catch(() => ({ available: false, items: [] }))
       : undefined
   ]);
-  const grades = results.filter((result) => result.score !== null || result.assignments.length);
+  const grades = results.filter((result) => result.score !== null || result.assignments.length || result.spreadsheets?.length);
   if (!grades.length) {
     throw new WebtessError('marks_not_found', { stage: 'gradebook' });
   }
@@ -318,51 +318,38 @@ async function fetchCourseGrade(session, course) {
   assertNotLoginPage(text, 'gradebook');
   const parsed = parseGradebookSummary(text);
   return {
+    ...parsed,
     subject: course.subject || parsed.subject,
-    score: parsed.score,
-    assignments: parsed.assignments,
     source: 'gradebook'
   };
 }
 
 export function parseGradebookSummary(text) {
-  const assignments = parseAssignmentItems(text);
-  const tableSummary = parseGradebookTableSummary(text);
-  if (tableSummary) return { ...tableSummary, assignments };
-
+  const table = parseGradebookTable(text);
+  const published = parseDelimitedGradebook(text);
   const legacySummary = parseLegacyGradebookSummary(text);
-  if (legacySummary) return { ...legacySummary, assignments };
-
-  return { subject: '', score: parseExplicitGradebookScore(text), assignments };
-}
-
-function parseGradebookTableSummary(html) {
-  const rows = extractLeafTableRows(html);
-  let columns = null;
-
-  for (const row of rows) {
-    const cells = [...row.innerHtml.matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/gi)]
-      .map((cell) => cleanHtml(cell[1]));
-    if (!cells.length) continue;
-
-    const normalized = cells.map((cell) => cell.toLowerCase().replace(/\s+/g, ' ').trim());
-    if (!columns) {
-      const title = normalized.findIndex((cell) => cell === 'title');
-      const column = normalized.findIndex((cell) => cell === 'column');
-      const mark = normalized.findIndex((cell) => cell === 'mark');
-      const percent = normalized.findIndex((cell) => cell === 'percent');
-      if ([title, column, mark, percent].every((index) => index >= 0)) columns = { title, column, mark, percent };
-      continue;
-    }
-
-    if (normalized[columns.column] !== 'average') continue;
-    const rawSubject = cells[columns.title]?.trim() || '';
-    const subject = /^main spreadsheet$/i.test(rawSubject) ? '' : rawSubject;
-    const score = normalizeScore(parseNumber(cells[columns.mark]) ?? parsePercent(cells[columns.percent]));
-    return { subject, score };
+  const summary = table.summary || legacySummary || { subject: '', score: parseExplicitGradebookScore(text) };
+  const gradebook = table.sheets.length > 1 || (!published.assignments.length && !published.sheets.length)
+    ? table : published;
+  const { sheets } = gradebook;
+  if (sheets.length <= 1) {
+    const assignments = [...gradebook.assignments, ...(sheets[0]?.assignments || [])];
+    return { ...summary, assignments: assignments.length ? assignments : parseLegacyAssignmentItems(cleanHtml(text)) };
   }
 
-  return null;
+  const titleCounts = new Map();
+  if (gradebook.assignments.length) sheets.unshift({ title: '', score: null, assignments: gradebook.assignments });
+  const assignments = [];
+  const seenIds = new Set();
+  const spreadsheets = sheets.map(({ title, score, sourceId, assignments: items }) => {
+    const occurrence = (titleCounts.get(title) || 0) + 1;
+    titleCounts.set(title, occurrence);
+    const id = sourceId && !seenIds.has(sourceId) ? sourceId : JSON.stringify([title, occurrence]);
+    seenIds.add(id);
+    for (const item of items) assignments.push({ ...item, spreadsheetId: id });
+    return { id, title, score };
+  });
+  return { ...summary, assignments, spreadsheets };
 }
 
 function parseLegacyGradebookSummary(text) {
@@ -380,42 +367,74 @@ function parseLegacyGradebookSummary(text) {
   return null;
 }
 
-function parseAssignmentItems(html, legacyText = cleanHtml(html)) {
-  const delimitedItems = parseDelimitedAssignmentItems(html);
-  if (delimitedItems.length) return delimitedItems;
-  const tableItems = parseAssignmentTable(html);
-  if (tableItems.length) return tableItems;
-  return parseLegacyAssignmentItems(legacyText);
-}
-
-function parseDelimitedAssignmentItems(text) {
+function parseDelimitedGradebook(text) {
   const rows = String(text).split(/\r\n|\n|\r/);
-  const items = [];
+  const assignments = [];
+  const sheets = [];
+  if (!/<pubmark>/i.test(text)) return { assignments, sheets };
+
+  const firstHeader = readDelimitedSpreadsheetHeader(String(text).split(/<pubmark>/i, 1)[0]);
+  let sheet = firstHeader ? { ...firstHeader, assignments: [] } : null;
+  if (sheet) sheets.push(sheet);
+  let seenMarks = false;
+  let pendingHeader = [];
+
+  function startSheet(header) {
+    if (header?.course !== firstHeader.course) return;
+    sheet = { ...header, assignments: [] };
+    sheets.push(sheet);
+  }
 
   for (const row of rows) {
     const fields = row.split('\t');
-    if (fields[0]?.trim().toLowerCase() !== '<pubmark>') continue;
+    if (fields[0]?.trim().toLowerCase() !== '<pubmark>') {
+      if (!seenMarks || !firstHeader || !row.trim()) continue;
+      const header = readDelimitedSpreadsheetHeader(row);
+      if (header?.course === firstHeader.course) {
+        pendingHeader = [];
+        startSheet(header);
+      } else {
+        pendingHeader.push(row);
+      }
+      continue;
+    }
+    // A header split across lines can include a separate average line.
+    if (pendingHeader.length) {
+      startSheet(readDelimitedSpreadsheetHeader(pendingHeader.join('\n')));
+      pendingHeader = [];
+    }
+    seenMarks = true;
 
     const description = cleanPublishedField(fields[9]);
     const assignment = cleanPublishedField(fields[10]);
     const itemWeight = parsePercent(fields[7]);
-    const scorePercent = parsePercent(fields[8]);
-    if ((!assignment && !description) || !Number.isFinite(itemWeight) || !Number.isFinite(scorePercent)) continue;
+    const marks = parseAssignmentMarks(fields[4], fields[8]);
+    if ((!assignment && !description) || !Number.isFinite(itemWeight) || !marks) continue;
 
-    items.push({
+    (sheet?.assignments || assignments).push({
       id: cleanPublishedField(fields[1]),
       categoryId: cleanPublishedField(fields[3]) || 'unknown',
       category: assignment || description || '未命名作业',
       title: assignment ? description : '',
-      earned: parseNumber(fields[4]),
       possible: parseNumber(fields[11]),
       itemWeight,
-      scorePercent,
-      contribution: roundTwo(itemWeight * scorePercent / 100)
+      ...marks,
+      contribution: marks.excused ? null : roundTwo(itemWeight * marks.scorePercent / 100)
     });
   }
 
-  return items;
+  if (pendingHeader.length) startSheet(readDelimitedSpreadsheetHeader(pendingHeader.join('\n')));
+  return { assignments, sheets };
+}
+
+function readDelimitedSpreadsheetHeader(row) {
+  const fields = row.trim().split('\t').map(cleanHtml);
+  const match = fields.length >= 4 && /^\d+$/.test(fields[0]) && /^\d+$/.test(fields[2])
+    ? [null, ...fields]
+    : cleanHtml(row).match(/^(\d+)\s+(.+?)\s+(\d+)\s+(Main spreadsheet|[^\d\s].*?)(?:\s+(\d{1,3}(?:\.\d+)?|---))?$/i);
+  if (!match) return null;
+  const [, code, subject, id, title, average] = match;
+  return { course: code + ' ' + subject, sourceId: id, title, score: normalizeScore(average) };
 }
 
 function cleanPublishedField(value) {
@@ -423,54 +442,87 @@ function cleanPublishedField(value) {
   return /^(?:description|\.\.\.)$/i.test(cleaned) ? '' : cleaned;
 }
 
-function parseAssignmentTable(html) {
-  const rows = extractLeafTableRows(html);
-  let columns = null;
-  const items = [];
+function parseGradebookTable(html) {
+  let summaryColumns = null;
+  let assignmentColumns = null;
+  let summary = null;
+  let sheet = null;
+  const sheets = [];
+  const assignments = [];
 
-  for (const row of rows) {
+  for (const row of extractLeafTableRows(html)) {
     const cells = [...row.innerHtml.matchAll(/<(?:td|th)\b[^>]*>([\s\S]*?)<\/(?:td|th)>/gi)]
-      .map((cell) => cleanHtml(cell[1]));
+      .map((cell) => cleanHtml(cell[1]).trim());
     if (!cells.length) continue;
 
     const normalized = cells.map((cell) => cell.toLowerCase().replace(/\s+/g, ' ').trim());
-    let rowColumns = columns;
-    if (!columns) {
-      const assignment = normalized.findIndex((cell) => cell === 'column');
-      const description = normalized.findIndex((cell) => cell === 'description');
-      const weight = normalized.findIndex((cell) => cell.includes('overall') && cell.includes('value'));
-      const earned = normalized.findIndex((cell) => cell === 'mark');
-      const possible = normalized.findIndex((cell) => cell === 'out of');
-      const percent = normalized.findIndex((cell) => cell === 'percent');
-      if ([assignment, description, weight, earned, possible, percent].every((index) => index >= 0)) {
-        columns = { assignment, description, weight, earned, possible, percent };
+    if (normalized.includes('column') && normalized.includes('mark')) {
+      const header = {
+        title: normalized.indexOf('title'),
+        assignment: normalized.indexOf('column'),
+        description: normalized.indexOf('description'),
+        weight: normalized.findIndex((cell) => cell.includes('overall') && cell.includes('value')),
+        earned: normalized.indexOf('mark'),
+        possible: normalized.indexOf('out of'),
+        percent: normalized.indexOf('percent')
+      };
+      const hasSummary = [header.title, header.assignment, header.earned, header.percent].every((index) => index >= 0);
+      const hasAssignments = [header.assignment, header.description, header.weight, header.earned, header.possible, header.percent]
+        .every((index) => index >= 0);
+      if (hasSummary || hasAssignments) {
+        summaryColumns = hasSummary ? header : null;
+        assignmentColumns = hasAssignments ? header : null;
+        sheet = null;
         continue;
       }
-      rowColumns = inferAssignmentColumns(cells);
     }
+
+    if (summaryColumns) {
+      const title = cells[summaryColumns.title];
+      const isAverage = normalized[summaryColumns.assignment] === 'average' && !cells[summaryColumns.weight];
+      const isTitleOnly = title && cells.every((cell, index) => index === summaryColumns.title || !cell);
+      if (isAverage || isTitleOnly) {
+        const score = isAverage
+          ? normalizeScore(parseNumber(cells[summaryColumns.earned]) ?? parsePercent(cells[summaryColumns.percent]))
+          : null;
+        sheet = { title: title || '', score, isAverage, assignments: [] };
+        sheets.push(sheet);
+        if (isAverage && !summary) summary = { subject: /^main spreadsheet$/i.test(title) ? '' : title || '', score };
+        continue;
+      }
+    }
+
+    const rowColumns = assignmentColumns || inferAssignmentColumns(cells);
     if (!rowColumns) continue;
 
     const assignment = cells[rowColumns.assignment]?.trim() || '';
     const description = cells[rowColumns.description]?.trim() || '';
     const itemWeight = parsePercent(cells[rowColumns.weight]);
-    const scorePercent = parsePercent(cells[rowColumns.percent]);
-    if (!assignment || !Number.isFinite(itemWeight) || !Number.isFinite(scorePercent)) continue;
+    const marks = parseAssignmentMarks(cells[rowColumns.earned], cells[rowColumns.percent]);
+    if (!assignment || !Number.isFinite(itemWeight) || !marks) continue;
 
     const rowHtml = row.html;
-    items.push({
+    (sheet?.assignments || assignments).push({
       id: extractRowIdentifier(rowHtml, ['assignment', 'item', 'mark']),
       categoryId: extractRowIdentifier(rowHtml, ['category', 'column', 'group']) || 'unknown',
       category: assignment,
       title: description,
-      earned: parseNumber(cells[rowColumns.earned]),
       possible: parseNumber(cells[rowColumns.possible]),
       itemWeight,
-      scorePercent,
-      contribution: roundTwo(itemWeight * scorePercent / 100)
+      ...marks,
+      contribution: marks.excused ? null : roundTwo(itemWeight * marks.scorePercent / 100)
     });
   }
 
-  return items;
+  return { summary, assignments, sheets: sheets.filter((sheet) => sheet.isAverage || sheet.assignments.length) };
+}
+
+function parseAssignmentMarks(mark, percent) {
+  if ([mark, percent].some((value) => /^EXC$/i.test(cleanHtml(value || '').trim()))) {
+    return { earned: null, scorePercent: null, excused: true };
+  }
+  const scorePercent = parsePercent(percent);
+  return scorePercent === null ? null : { earned: parseNumber(mark), scorePercent };
 }
 
 function extractLeafTableRows(html) {

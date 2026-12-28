@@ -1237,6 +1237,23 @@ button:hover {
   display: none;
 }
 
+.spreadsheet-field[hidden] {
+  display: none;
+}
+
+.spreadsheet-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.spreadsheet-field select {
+  width: auto;
+  max-width: 100%;
+}
+
 .detail-tabs::before,
 .detail-tabs::after {
   content: "";
@@ -3182,7 +3199,20 @@ dialog.recent-activity-modal {
 }
 
 .reveal-secret {
+  display: flow-root;
   margin: 8px 0 0;
+}
+
+.perfect-grade-badge {
+  float: right;
+  width: min(128px, 34%);
+  height: auto;
+  margin-left: 12px;
+  user-select: none;
+}
+
+.celebrating-all .perfect-grade-badge {
+  display: none;
 }
 
 .grade-celebration {
@@ -3199,26 +3229,13 @@ dialog.recent-activity-modal {
   left: 50%;
   display: block;
   width: min(720px, calc(100vw - 32px), 148vh);
-  aspect-ratio: 1949 / 1046;
-  box-sizing: border-box;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  overflow: hidden;
   transform: translate(-50%, -50%);
   animation: grade-congratulations 4.2s ease both;
 }
 
-/* Frame the supplied image's transparent margins without changing its pixels. */
-.grade-celebration-artwork {
-  position: absolute;
-  left: -2.6167265264%;
-  top: -49.6175908222%;
+.grade-celebration-message img {
   display: block;
-  width: 102.6167265264%;
-  max-width: none;
+  width: 100%;
   height: auto;
   user-select: none;
 }

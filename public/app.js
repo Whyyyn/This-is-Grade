@@ -1,3 +1,4 @@
+import { countedGrade } from './spreadsheet.js';
 import {
   calculateEffortProgress,
   defaultTermEndDate,
@@ -10,7 +11,7 @@ import { initializeSterileNavigation, normalizeThemeChoice, updateSterileSummary
 import { getPredictionCategories, predictCourseScore } from './prediction.js';
 import { historyTooltipPlacement, renderHistoryTooltip, updateHistoryTooltipScroll } from './history-tooltip.js';
 import { storeBrowserCredential } from './browser-credentials.js';
-import { createGradeCelebration } from './grade-celebration.js';
+import { createGradeCelebration, isPerfectNewGrade, createPerfectGradeBadge } from './grade-celebration.js';
 import { diffGradeSnapshots } from './grade-changes.js';
 import { sanitizeSnapshot, historyPoints, historyEventsForPoint } from './grade-history.js';
 import { createScrapeController } from './scrape-ui.js';
@@ -21,8 +22,8 @@ const state = {
   selected: new Set(loadPinnedSubjects()),
   urlPinned: loadUrlPinnedSubjects(),
   detailSubject: '',
-  revealedChanges: new Set(),
-  latestChanges: [],
+  sourceGrades: [],
+  sheetKeyPrefix: '',
   historySnapshots: [],
   historyLiveSnapshots: [],
   historySubject: '',
@@ -49,6 +50,8 @@ const els = {
   averageFormula: document.querySelector('#averageFormula'),
   detailTabs: document.querySelector('#detailTabs'),
   detailSubjectSelect: document.querySelector('#detailSubjectSelect'),
+  detailSpreadsheetField: document.querySelector('#detailSpreadsheetField'),
+  detailSpreadsheetSelect: document.querySelector('#detailSpreadsheetSelect'),
   gradeRows: document.querySelector('#gradeRows'),
   assignmentChart: document.querySelector('#assignmentChart'),
   refreshButton: document.querySelector('#refreshButton'),
@@ -110,7 +113,7 @@ const els = {
 };
 
 const CHANGELOG_API = 'https://api.github.com/repos/Whyyyn/This-is-Grade/commits?sha=main&per_page=100';
-const gradeCelebration = createGradeCelebration();
+const gradeCelebration = createGradeCelebration(els.revealList);
 const recentActivity = createRecentActivityController({
   dialog: document.querySelector('#recentActivityModal'),
   button: document.querySelector('#recentActivityButton'),
@@ -262,13 +265,23 @@ function closeSettings() {
 }
 
 function updateGrades(grades, options = {}) {
-  state.grades = grades
+  state.sheetKeyPrefix = options.sheetKeyPrefix || '';
+  state.sourceGrades = grades
     .map((grade) => ({
       subject: String(grade.subject || '').trim(),
       score: numericOrNull(grade.score),
+      spreadsheets: Array.isArray(grade.spreadsheets)
+        ? grade.spreadsheets.map((sheet) => ({ ...sheet, score: numericOrNull(sheet.score) })) : [],
       assignments: normalizeAssignments(grade.assignments || [])
     }))
-    .filter((grade) => grade.subject && (grade.score !== null || grade.assignments.length))
+    .filter((grade) => grade.subject && (grade.score !== null || grade.assignments.length || grade.spreadsheets.length));
+  state.grades = state.sourceGrades.map((grade) => {
+    let preferredId;
+    if (grade.spreadsheets.length && state.sheetKeyPrefix) {
+      try { preferredId = localStorage.getItem(state.sheetKeyPrefix + grade.subject); } catch {}
+    }
+    return countedGrade(grade, preferredId);
+  })
     .sort((a, b) => {
       if (Number.isFinite(a.score) !== Number.isFinite(b.score)) return Number.isFinite(a.score) ? -1 : 1;
       return Number.isFinite(a.score) ? b.score - a.score : a.subject.localeCompare(b.subject);
@@ -518,15 +531,17 @@ function normalizeAssignments(assignments) {
     return {
       id: String(item.id || ''),
       categoryId: String(item.categoryId || 'unknown'),
+      spreadsheetId: item.spreadsheetId || '',
       category: sourceAssignment || sourceDescription || '未命名作业',
       title: sourceAssignment ? sourceDescription : '',
       earned: numericOrNull(item.earned),
       possible: numericOrNull(item.possible),
       itemWeight: Number(item.itemWeight) || 0,
-      scorePercent: Number(item.scorePercent),
+      scorePercent: numericOrNull(item.scorePercent),
+      excused: item.excused === true,
       contribution: Number(item.contribution) || 0
     };
-  }).filter((item) => Number.isFinite(item.scorePercent)));
+  }).filter((item) => item.excused || Number.isFinite(item.scorePercent)));
 }
 
 function numericOrNull(value) {
@@ -636,17 +651,16 @@ function render() {
   renderDetailTabs();
   renderPredictionControls();
   renderPrediction();
-  renderEffortProgress();
-  renderTable();
-  renderAssignmentChart();
+  renderGradebookDetails();
   syncHistoryWithDetail();
 }
 
 function renderEffortProgress() {
   if (!state.effortEnabled || !els.effortEndDate) return;
   if (!els.effortEndDate.value) els.effortEndDate.value = loadEffortEndDate();
-  const grade = state.grades.find((item) => item.subject === state.detailSubject) || null;
-  const assignment = grade?.assignments.find(isEffortColumn) || null;
+  const grade = state.grades.find((item) => item.subject === state.detailSubject);
+  const assignment = grade?.assignments.find((item) => !item.excused
+    && isEffortColumn(item));
   els.effortSubjectLabel.textContent = grade?.subject || '当前科目';
   els.effortSourceLabel.textContent = assignment?.category || assignment?.title || '自动检测栏目';
 
@@ -789,6 +803,8 @@ function loadExampleEffortGrades() {
       selected: new Set(state.selected),
       urlPinned: [...state.urlPinned],
       detailSubject: state.detailSubject,
+      sourceGrades: state.sourceGrades,
+      sheetKeyPrefix: state.sheetKeyPrefix,
       predictionSubject: state.predictionSubject,
       predictionCategory: state.predictionCategory
     };
@@ -812,6 +828,8 @@ function exitExampleEffortGrades() {
     state.selected = backup.selected;
     state.urlPinned = backup.urlPinned;
     state.detailSubject = backup.detailSubject;
+    state.sourceGrades = backup.sourceGrades;
+    state.sheetKeyPrefix = backup.sheetKeyPrefix;
     state.predictionSubject = backup.predictionSubject;
     state.predictionCategory = backup.predictionCategory;
   }
@@ -897,9 +915,7 @@ function setDetailSubject(subject) {
   if (state.detailSubject === subject) return;
   state.detailSubject = subject;
   updateDetailTabSelection();
-  renderEffortProgress();
-  renderTable();
-  renderAssignmentChart();
+  renderGradebookDetails();
   syncHistoryWithDetail();
 }
 
@@ -1024,7 +1040,9 @@ function renderPrediction() {
   if (grade && !Number.isFinite(grade.score)) {
     els.predictedCourse.textContent = '--';
     els.predictedAverage.textContent = '--';
-    els.predictionDelta.textContent = '课程总评尚未发布，暂时无法预测整科分数';
+    els.predictionDelta.textContent = grade.countedSpreadsheetId
+      ? '所选成绩表尚未发布平均分，请在科目明细中切换成绩表'
+      : '课程总评尚未发布，暂时无法预测整科分数';
     return;
   }
   const prediction = predictCourseScore(grade, state.predictionCategory, newScore);
@@ -1055,10 +1073,31 @@ function roundHundredths(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
-function renderTable() {
+function renderGradebookDetails() {
+  const grade = getSelectedGrades().find((item) => item.subject === state.detailSubject);
+  const spreadsheets = state.sourceGrades.find((item) => item.subject === grade?.subject)?.spreadsheets || [];
+  const selected = spreadsheets.find((sheet) => sheet.id === grade?.countedSpreadsheetId);
+  els.detailSpreadsheetField.hidden = spreadsheets.length <= 1;
+  const select = els.detailSpreadsheetSelect;
+  select.replaceChildren(...spreadsheets.map((sheet, index) => {
+    const option = document.createElement('option');
+    option.value = sheet.id;
+    const title = sheet.title ? ' · ' + sheet.title : '';
+    const average = Number.isFinite(sheet.score) ? sheet.score + '%' : '未发布平均分';
+    option.textContent = '成绩表 ' + (index + 1) + title + ' · ' + average;
+    return option;
+  }));
+  select.value = selected?.id || '';
+
+  const assignments = grade?.assignments || [];
+  const scoredAssignments = assignments.filter((item) => !item.excused);
+  renderEffortProgress();
+  renderTable(grade, assignments, selected);
+  renderAssignmentChart(grade, scoredAssignments);
+}
+
+function renderTable(grade, assignments, spreadsheet) {
   els.gradeRows.innerHTML = '';
-  const selectedGrades = getSelectedGrades();
-  const grade = selectedGrades.find((item) => item.subject === state.detailSubject);
   if (!grade) {
     const row = insertGradeRow();
     const cell = row.insertCell();
@@ -1074,14 +1113,15 @@ function renderTable() {
   const totalLabel = document.createElement('th');
   totalLabel.scope = 'row';
   totalLabel.setAttribute('role', 'rowheader');
-  totalLabel.textContent = '总分';
+  totalLabel.textContent = spreadsheet ? '成绩表平均' : '总分';
+  const score = spreadsheet ? spreadsheet.score : grade.score;
   totalRow.append(totalLabel);
   appendCell(totalRow, grade.subject);
-  appendCell(totalRow, Number.isFinite(grade.score) ? String(grade.score) : '暂无总评', 'course-total-score');
-  appendCell(totalRow, Number.isFinite(grade.score) ? grade.score + '%' : '—');
+  appendCell(totalRow, Number.isFinite(score) ? String(score) : spreadsheet ? '暂无平均分' : '暂无总评', 'course-total-score');
+  appendCell(totalRow, Number.isFinite(score) ? score + '%' : '—');
   appendCell(totalRow, '—');
 
-  if (!grade.assignments.length) {
+  if (!assignments.length) {
     const row = insertGradeRow();
     appendCell(row, '小成绩');
     appendCell(row, '暂无小成绩明细');
@@ -1091,12 +1131,12 @@ function renderTable() {
     return;
   }
 
-  for (const item of grade.assignments) {
+  for (const item of assignments) {
     const row = insertGradeRow();
     appendCell(row, item.category);
     appendCell(row, item.title || '—');
     appendCell(row, formatPoints(item));
-    appendCell(row, roundHundredths(item.scorePercent) + '%');
+    appendCell(row, item.excused ? '—' : roundHundredths(item.scorePercent) + '%');
     appendCell(row, roundHundredths(item.itemWeight) + '%');
   }
 }
@@ -1142,7 +1182,7 @@ function renderAssignmentDetails(grade) {
     appendCell(row, item.category);
     appendCell(row, item.title || '—');
     appendCell(row, formatPoints(item));
-    appendCell(row, roundHundredths(item.scorePercent) + '%');
+    appendCell(row, item.excused ? '—' : roundHundredths(item.scorePercent) + '%');
     appendCell(row, roundHundredths(item.itemWeight) + '%');
     body.append(row);
   }
@@ -1153,25 +1193,25 @@ function renderAssignmentDetails(grade) {
 }
 
 function formatPoints(item) {
+  if (item.excused) return 'EXC（免计）';
   if (item.earned !== null && item.possible !== null) return roundHundredths(item.earned) + ' / ' + roundHundredths(item.possible);
   if (item.earned !== null) return String(roundHundredths(item.earned));
   return '--';
 }
 
-function renderAssignmentChart() {
+function renderAssignmentChart(grade, assignments) {
   if (!els.assignmentChart) return;
   els.assignmentChart.innerHTML = '';
-  const grade = getSelectedGrades().find((item) => item.subject === state.detailSubject);
   if (!grade) {
     els.assignmentChart.append(createChartEmpty('选择展示科目后显示作业权重图。'));
     return;
   }
-  if (!grade.assignments.length) {
+  if (!assignments.length) {
     els.assignmentChart.append(createChartEmpty('这个科目没有可绘制的小成绩。'));
     return;
   }
 
-  const items = buildChartItems(grade.assignments);
+  const items = buildChartItems(assignments);
   const chart = document.createElement('div');
   chart.className = 'donut-layout';
   const detail = document.createElement('p');
@@ -1522,11 +1562,12 @@ async function decryptSnapshot(record, key) {
 function createHistorySnapshot() {
   return sanitizeSnapshot({
     capturedAt: new Date().toISOString(),
-    grades: state.grades.map((grade) => ({
+    grades: state.sourceGrades.map((grade) => ({
       subject: grade.subject,
       score: Number.isFinite(grade.score) ? roundHundredths(grade.score) : null,
-      assignments: grade.assignments.map((item) => ({
+      assignments: grade.assignments.filter((item) => !item.excused).map((item) => ({
         id: item.id,
+        spreadsheetId: item.spreadsheetId,
         categoryId: item.categoryId,
         category: item.category,
         title: item.title,
@@ -1562,17 +1603,15 @@ function averageForSubjects(snapshot, subjects) {
 }
 
 function showRevealModal(changes) {
-  gradeCelebration.reset();
-  state.latestChanges = changes;
-  state.revealedChanges = new Set();
-  renderRevealList();
+  gradeCelebration.prepare(changes);
+  renderRevealList(changes);
   if (els.revealModal) els.revealModal.hidden = false;
 }
 
-function renderRevealList() {
+function renderRevealList(changes) {
   if (!els.revealList) return;
   els.revealList.innerHTML = '';
-  state.latestChanges.forEach((change, index) => {
+  changes.forEach((change) => {
     const item = document.createElement('article');
     item.className = 'reveal-item';
     const summary = document.createElement('div');
@@ -1589,20 +1628,13 @@ function renderRevealList() {
 
     const details = document.createElement('details');
     details.className = 'reveal-details';
-    details.open = state.revealedChanges.has(index);
     const detailsSummary = document.createElement('summary');
     detailsSummary.textContent = '查看引起的变化';
     const secret = document.createElement('p');
     secret.className = 'reveal-secret muted';
     secret.textContent = revealText(change);
+    if (isPerfectNewGrade(change)) secret.prepend(createPerfectGradeBadge());
     details.append(detailsSummary, secret);
-    details.addEventListener('toggle', () => {
-      if (!details.isConnected || els.revealModal?.hidden) return;
-      if (details.open) {
-        state.revealedChanges.add(index);
-        gradeCelebration.reveal([change]);
-      } else state.revealedChanges.delete(index);
-    });
     item.append(details);
     els.revealList.append(item);
   });
@@ -2066,17 +2098,23 @@ const scrapeController = createScrapeController({
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '抓取失败');
+    let sheetKeyPrefix = '';
+    if (crypto.subtle) {
+      const account = new TextEncoder().encode(normalizeEmail(inputs.email));
+      sheetKeyPrefix = 'counted-sheet:' + bytesToBase64(new Uint8Array(await crypto.subtle.digest('SHA-256', account))) + ':';
+    }
     return {
+      sheetKeyPrefix,
       grades: Array.isArray(data) ? data : data.grades,
       recentActivity: Array.isArray(data) ? null : data.recentActivity,
       historyDisabled: Boolean(response.headers.get('X-History-Disabled'))
     };
   },
-  updateGrades(grades) {
+  updateGrades(grades, sheetKeyPrefix) {
     state.effortIsDemo = false;
     state.effortDemoBackup = null;
     updateEffortDemoControls();
-    updateGrades(grades);
+    updateGrades(grades, { sheetKeyPrefix });
   },
   async updateHistory({ email, password }, { historyDisabled }) {
     if (historyDisabled) setHistoryStatus('历史功能需要配置 SESSION_SECRET', 'bad');
@@ -2122,6 +2160,16 @@ els.predictionCourse?.addEventListener('change', () => {
 });
 els.detailSubjectSelect?.addEventListener('change', () => {
   setDetailSubject(els.detailSubjectSelect.value);
+});
+els.detailSpreadsheetSelect.addEventListener('change', () => {
+  const source = state.sourceGrades.find((grade) => grade.subject === state.detailSubject);
+  if (!source) return;
+  const next = countedGrade(source, els.detailSpreadsheetSelect.value);
+  if (state.sheetKeyPrefix) {
+    try { localStorage.setItem(state.sheetKeyPrefix + source.subject, next.countedSpreadsheetId); } catch {}
+  }
+  state.grades = state.grades.map((grade) => grade.subject === source.subject ? next : grade);
+  render();
 });
 els.predictionCategory?.addEventListener('change', () => {
   state.predictionCategory = els.predictionCategory.value;
@@ -2254,7 +2302,7 @@ els.refreshButton.addEventListener('click', () => {
   }
 });
 els.exportButton.addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(state.grades, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(state.sourceGrades, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -2295,9 +2343,8 @@ els.revealCloseButton?.addEventListener('click', () => {
 });
 
 els.revealAllButton?.addEventListener('click', () => {
-  state.latestChanges.forEach((_, index) => state.revealedChanges.add(index));
-  gradeCelebration.reveal(state.latestChanges);
-  renderRevealList();
+  for (const details of els.revealList.querySelectorAll('details')) details.open = true;
+  gradeCelebration.revealAll();
 });
 
 els.changelogCard?.addEventListener('toggle', () => {

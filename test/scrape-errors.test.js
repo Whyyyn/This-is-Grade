@@ -101,7 +101,12 @@ test('queries the gradebook with the current dataset button parameters', async (
       assert.deepEqual(Object.fromEntries(target.searchParams), {
         mode: 'get_published_marks_by_student', stid: '101', masid: '201', crsid: '301', crsnum: '01234'
       });
-      return new Response('<stavg>91.5</stavg>');
+      return new Response([
+        '01234\tExample Math\t801\tMain spreadsheet\t91.5',
+        '<pubmark>\t1\t0\t2\t8\t0\t0\t25%\t80%\t...\tChapter Test\t10',
+        '01234\tExample Math\t802\tMain spreadsheet',
+        '<pubmark>\t1\t0\t2\tEXC\t0\t0\t10%\tEXC\t...\tChapter Test\t10'
+      ].join('\n'));
     }
     return new Response(`<table><tr><td><input type="button" data-personid="101" data-masid="201"
       data-crsid="301" data-crsnum="01234" onclick="getGradebookByStudent(this);"></td><td>Example Math</td></tr></table>`);
@@ -110,6 +115,8 @@ test('queries the gradebook with the current dataset button parameters', async (
   assert.equal(result.grades.length, 1);
   assert.equal(result.grades[0].subject, 'Example Math');
   assert.equal(result.grades[0].score, 91.5);
+  assert.deepEqual(result.grades[0].spreadsheets.map((sheet) => sheet.id), ['801', '802']);
+  assert.equal(result.grades[0].assignments[1].excused, true);
 });
 
 test('classifies a timeout while receiving the course page body', async (t) => {

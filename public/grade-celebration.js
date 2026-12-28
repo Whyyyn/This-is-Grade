@@ -2,23 +2,59 @@ export function isPerfectNewGrade(change) {
   return change?.type === 'new-assignment' && change.newItem?.scorePercent === 100;
 }
 
-/** Celebrate each perfect new grade once per reveal dialog, including reveal-all. */
-export function createGradeCelebration() {
-  const celebrated = new Set();
+export function allNewGradesPerfect(changes) {
+  return changes.length > 0 && changes.every(isPerfectNewGrade);
+}
+
+export function createPerfectGradeBadge() {
+  const badge = new Image(288, 155);
+  badge.className = 'perfect-grade-badge';
+  badge.alt = '';
+  badge.draggable = false;
+  badge.decoding = 'async';
+  badge.src = new URL('./assets/perfect-grade-small.webp', import.meta.url).href;
+  return badge;
+}
+
+export function createGradeCelebration(list) {
+  let prepared;
   let overlay;
   let dismissTimer;
 
   function dismiss() {
+    prepared = null;
     clearTimeout(dismissTimer);
     overlay?.remove();
     overlay = null;
+    list.classList.remove('celebrating-all');
   }
 
-  function reveal(changes) {
-    const perfect = changes.filter((change) => isPerfectNewGrade(change) && !celebrated.has(change));
-    if (!perfect.length) return;
-    perfect.forEach((change) => celebrated.add(change));
+  function prepare(changes) {
     dismiss();
+    if (!allNewGradesPerfect(changes)) return;
+
+    const artwork = new Image(1280, 687);
+    artwork.alt = '100% — congrats!';
+    artwork.draggable = false;
+    artwork.decoding = 'async';
+    artwork.src = new URL('./assets/perfect-grade-congrats.webp', import.meta.url).href;
+    prepared = artwork.decode().then(() => artwork, () => null);
+  }
+
+  // Returning to individual rows should restore their badges, even mid-animation.
+  list.addEventListener('toggle', (event) => {
+    if (!event.target.open && list.classList.contains('celebrating-all')) dismiss();
+  }, true);
+
+  async function revealAll() {
+    if (!prepared) return;
+    list.classList.add('celebrating-all');
+    const pending = prepared;
+    const artwork = await pending;
+    // The dialog may have closed or been replaced while decoding.
+    if (pending !== prepared) return;
+    prepared = null;
+    if (!artwork) return dismiss();
 
     overlay = document.createElement('div');
     overlay.className = 'grade-celebration';
@@ -28,13 +64,6 @@ export function createGradeCelebration() {
     message.setAttribute('role', 'status');
     message.setAttribute('aria-live', 'polite');
     message.setAttribute('aria-atomic', 'true');
-    const artwork = document.createElement('img');
-    artwork.className = 'grade-celebration-artwork';
-    artwork.alt = '100% — congrats!';
-    artwork.src = new URL('./assets/perfect-grade-congrats.png', import.meta.url).href;
-    artwork.width = 2000;
-    artwork.height = 2000;
-    artwork.draggable = false;
     message.append(artwork);
 
     // Reduced-motion users still see the message, without flying confetti.
@@ -43,7 +72,7 @@ export function createGradeCelebration() {
       const confetti = document.createElement('div');
       confetti.className = 'grade-celebration-confetti';
       confetti.setAttribute('aria-hidden', 'true');
-      for (let index = 0; index < 84; index++) {
+      for (let index = 0; index < 36; index++) {
         const piece = document.createElement('i');
         const direction = index % 2 === 0 ? 1 : -1;
         const drift = direction * (12 + Math.random() * 48);
@@ -69,15 +98,11 @@ export function createGradeCelebration() {
 
     overlay.append(message);
     document.body.append(overlay);
-    dismissTimer = setTimeout(dismiss, 4200);
+    dismissTimer = setTimeout(() => {
+      overlay.remove();
+      overlay = null;
+    }, 4200);
   }
 
-  return {
-    reveal,
-    dismiss,
-    reset() {
-      dismiss();
-      celebrated.clear();
-    }
-  };
+  return { prepare, revealAll, dismiss };
 }

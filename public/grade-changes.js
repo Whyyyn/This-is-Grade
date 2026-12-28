@@ -45,11 +45,18 @@ export function matchAssignments(previous = [], current = []) {
     });
   }
 
-  matchBy((item) => String(item.id || '').trim());
-  const legacyMatch = (before, after) => !before.id || !after.id;
+  const id = (item) => String(item.id || '').trim();
+  const sameSheet = (before, after) => (before.spreadsheetId || '') === (after.spreadsheetId || '');
+  const compatibleSheet = (before, after) => sameSheet(before, after) || !before.spreadsheetId || !after.spreadsheetId;
+  const exactFields = (item) => JSON.stringify([textKey(item), ...numericFields.map((field) => cents(item[field]))]);
+  matchBy(id, sameSheet);
+  // Snapshots saved before grouping may have IDs but no spreadsheet scope.
+  matchBy((item) => id(item) && JSON.stringify([id(item), exactFields(item)]), compatibleSheet);
+  matchBy(id, compatibleSheet);
+  const legacyMatch = (before, after) => (!before.id || !after.id) && compatibleSheet(before, after);
   // Preserve unchanged duplicates even if their order changed, before pairing
   // remaining text-only rows whose marks may have changed.
-  matchBy((item) => JSON.stringify([textKey(item), ...numericFields.map((field) => cents(item[field]))]), legacyMatch);
+  matchBy(exactFields, legacyMatch);
   matchBy(textKey, legacyMatch);
 
   return {

@@ -51,8 +51,9 @@ export function compactGradeSnapshot(grades) {
   return (Array.isArray(grades) ? grades : []).slice(0, 16).map((grade) => ({
     subject: String(grade?.subject || '').trim().slice(0, 100),
     score: nullableRoundedNumber(grade?.score),
-    assignments: (Array.isArray(grade?.assignments) ? grade.assignments : []).slice(0, 80).map((item) => ({
+    assignments: (Array.isArray(grade?.assignments) ? grade.assignments : []).filter((item) => !item?.excused).slice(0, 80).map((item) => ({
       id: String(item?.id || '').slice(0, 100),
+      ...(item?.spreadsheetId ? { spreadsheetId: String(item.spreadsheetId) } : {}),
       categoryId: String(item?.categoryId || '').slice(0, 100),
       category: String(item?.category || '').trim().slice(0, 160),
       title: String(item?.title || '').trim().slice(0, 240),

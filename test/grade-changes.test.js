@@ -33,6 +33,28 @@ test('different real IDs remain distinct even when all displayed fields match', 
   assert.deepEqual(changes.map((event) => event.type), ['assignment-added', 'assignment-removed']);
 });
 
+test('matches repeat IDs within a spreadsheet and still reads older unscoped snapshots', () => {
+  const early = assignment('a', { spreadsheetId: '801' });
+  const late = assignment('a', { spreadsheetId: '802', scorePercent: 90 });
+  const updated = { ...late, scorePercent: 95 };
+  const excused = assignment('b', { spreadsheetId: '802', excused: true, scorePercent: null });
+  const oldCourse = course([early, late]);
+  const newCourse = course([updated, early, excused]);
+
+  for (const store of [
+    (grade) => snapshot(grade).grades,
+    (grade) => compactGradeSnapshot([grade])
+  ]) {
+    const [change] = diffGradeSnapshots(store(oldCourse), store(newCourse));
+    assert.equal(change.type, 'assignment-score');
+    assert.equal(change.newItem.spreadsheetId, '802');
+    assert.equal(change.before, 90);
+    assert.equal(change.after, 95);
+    const unscoped = course(oldCourse.assignments.map(({ spreadsheetId, ...item }) => item));
+    assert.deepEqual(diffGradeSnapshots(store(unscoped), store(course([late, early]))), []);
+  }
+});
+
 test('old history without IDs matches current assignments without inventing new grades', () => {
   const old = snapshot(course([assignment('', { scorePercent: 90 }), assignment('')]));
   const current = snapshot(course([assignment('a'), assignment('b', { scorePercent: 90 })]));

@@ -27,7 +27,7 @@ export function createScrapeController({
           })
         ]);
         clearTimeout(timer);
-        updateGrades(result.grades);
+        updateGrades(result.grades, result.sheetKeyPrefix);
         onSuccess(result, inputs);
         // A browser password prompt must never hold the grade/history flow open.
         void Promise.resolve().then(() => saveCredential(inputs.email, inputs.password)).then((result) => {

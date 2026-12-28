@@ -15,13 +15,14 @@ export function sanitizeSnapshot(snapshot) {
       score: numericOrNull(grade.score),
       assignments: Array.isArray(grade.assignments) ? grade.assignments.map((item) => ({
         id: String(item.id || '').trim(),
+        ...(item.spreadsheetId ? { spreadsheetId: String(item.spreadsheetId) } : {}),
         categoryId: String(item.categoryId || '').trim(),
         category: String(item.category || '').trim() || String(item.title || '').trim() || '未命名作业',
         title: String(item.title || '').trim(),
         earned: numericOrNull(item.earned),
         possible: numericOrNull(item.possible),
         // Preserve exact marks for perfect-grade celebrations.
-        scorePercent: Number(item.scorePercent),
+        scorePercent: numericOrNull(item.scorePercent),
         itemWeight: Number(item.itemWeight) || 0
       })).filter((item) => Number.isFinite(item.scorePercent)) : []
     })).filter((grade) => grade.subject && (grade.score !== null || grade.assignments.length)) : []

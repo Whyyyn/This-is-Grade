@@ -134,6 +134,52 @@ test('reads published averages and assignments from a gradebook nested in a layo
   assert.equal(parsed.assignments[0].category, 'W1 Reflection');
 });
 
+test('separates same-named HTML spreadsheets and keeps excused assignments in their own sheet', () => {
+  const first = gradebookTable('Main spreadsheet', '91.5', [
+    { column: 'Chapter Test', description: '', weight: '25', mark: '8', possible: '10', percent: '80' }
+  ]);
+  const secondSheet = `
+    <tr><td>Main spreadsheet</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+    <tr><td></td><td>Chapter Test</td><td></td><td>10%</td><td><strong>EXC&nbsp;</strong></td><td>10</td><td>EXC</td></tr>
+    <tr><td></td><td>New Quiz</td><td></td><td>15%</td><td>9</td><td>10</td><td>90%</td></tr>`;
+  const parsed = parseGradebookSummary(first.replace('</table>', secondSheet + '</table>'));
+  const [firstSheet, nextSheet] = parsed.spreadsheets;
+
+  assert.equal(parsed.score, 91.5);
+  assert.deepEqual(parsed.spreadsheets.map(({ title, score }) => [title, score]), [
+    ['Main spreadsheet', 91.5], ['Main spreadsheet', null]
+  ]);
+  assert.notEqual(firstSheet.id, nextSheet.id);
+  assert.deepEqual(parsed.assignments.map(({ category, spreadsheetId, itemWeight, scorePercent }) =>
+    [category, spreadsheetId, itemWeight, scorePercent]), [
+    ['Chapter Test', firstSheet.id, 25, 80],
+    ['Chapter Test', nextSheet.id, 10, null],
+    ['New Quiz', nextSheet.id, 15, 90]
+  ]);
+  assert.equal(parsed.assignments[1].excused, true);
+  assert.equal(parsed.assignments[1].earned, null);
+  assert.equal(parsed.assignments[1].contribution, null);
+});
+
+test('keeps sheet IDs and weights from repeated delimited gradebook headers', () => {
+  const response = [
+    '12003\tExample Math 12\t801\tMain spreadsheet\t91.5',
+    '<pubmark>\t1\t0\t2\t8\t0\t0\t25%\t80%\t...\tChapter Test\t10',
+    '12003\tExample Math 12\t802\tMain spreadsheet',
+    '<pubmark>\t1\t0\t2\tEXC\t0\t0\t10%\tEXC\t...\tChapter Test\t10',
+    '<pubmark>\t2\t0\t2\t9\t0\t0\t15%\t90%\t...\tNew Quiz\t10'
+  ].join('\n');
+  const parsed = parseGradebookSummary(response);
+
+  assert.equal(parsed.score, 91.5);
+  assert.deepEqual(parsed.spreadsheets, [
+    { id: '801', title: 'Main spreadsheet', score: 91.5 },
+    { id: '802', title: 'Main spreadsheet', score: null }
+  ]);
+  assert.deepEqual(parsed.assignments.map(({ spreadsheetId }) => spreadsheetId), ['801', '802', '802']);
+  assert.equal(parsed.assignments[1].excused, true);
+});
+
 test('legacy summary parsing cannot cross into a following assignment row', () => {
   const blankSummary = '12003 Precalculus 12 999 Main spreadsheet\n<pubmark>\t1\t0\t2\t32\t0\t0\t14.29%\t32%\tDescription\tLearning Behaviours\t100';
   const parsedBlank = parseGradebookSummary(blankSummary);
