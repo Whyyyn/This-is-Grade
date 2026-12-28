@@ -332,13 +332,16 @@ export function parseGradebookSummary(text) {
   const gradebook = table.sheets.length > 1 || (!published.assignments.length && !published.sheets.length)
     ? table : published;
   const { sheets } = gradebook;
+  if (gradebook.tagged) summary.score = sheets[0]?.score ?? null;
+  if (sheets.length && gradebook.assignments.length) {
+    sheets.unshift({ title: '', score: null, assignments: gradebook.assignments });
+  }
   if (sheets.length <= 1) {
     const assignments = [...gradebook.assignments, ...(sheets[0]?.assignments || [])];
     return { ...summary, assignments: assignments.length ? assignments : parseLegacyAssignmentItems(cleanHtml(text)) };
   }
 
   const titleCounts = new Map();
-  if (gradebook.assignments.length) sheets.unshift({ title: '', score: null, assignments: gradebook.assignments });
   const assignments = [];
   const seenIds = new Set();
   const spreadsheets = sheets.map(({ title, score, sourceId, assignments: items }) => {
@@ -373,7 +376,9 @@ function parseDelimitedGradebook(text) {
   const sheets = [];
   if (!/<pubmark>/i.test(text)) return { assignments, sheets };
 
-  const firstHeader = readDelimitedSpreadsheetHeader(String(text).split(/<pubmark>/i, 1)[0]);
+  // The parent portal sends one course prefix, then a tagged row per sheet.
+  const tagged = rows.some((row) => /^\s*<(?:stavg|sprdheading)>\t/i.test(row));
+  const firstHeader = tagged ? null : readDelimitedSpreadsheetHeader(String(text).split(/<pubmark>/i, 1)[0]);
   let sheet = firstHeader ? { ...firstHeader, assignments: [] } : null;
   if (sheet) sheets.push(sheet);
   let seenMarks = false;
@@ -387,7 +392,17 @@ function parseDelimitedGradebook(text) {
 
   for (const row of rows) {
     const fields = row.split('\t');
-    if (fields[0]?.trim().toLowerCase() !== '<pubmark>') {
+    const tag = fields[0].trim().toLowerCase();
+    if (tagged && (tag === '<stavg>' || tag === '<sprdheading>')) {
+      const average = tag === '<stavg>';
+      const title = cleanHtml(fields[average ? 2 : 1] || '');
+      const sourceId = average ? cleanHtml(fields[1] || '') : '';
+      const score = average ? normalizeScore(cleanHtml(fields[3] || '')) : null;
+      sheet = { title, sourceId, score, assignments: [] };
+      sheets.push(sheet);
+      continue;
+    }
+    if (tag !== '<pubmark>') {
       if (!seenMarks || !firstHeader || !row.trim()) continue;
       const header = readDelimitedSpreadsheetHeader(row);
       if (header?.course === firstHeader.course) {
@@ -424,7 +439,7 @@ function parseDelimitedGradebook(text) {
   }
 
   if (pendingHeader.length) startSheet(readDelimitedSpreadsheetHeader(pendingHeader.join('\n')));
-  return { assignments, sheets };
+  return { assignments, sheets, tagged };
 }
 
 function readDelimitedSpreadsheetHeader(row) {

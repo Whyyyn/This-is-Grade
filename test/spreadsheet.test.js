@@ -43,3 +43,32 @@ test('keeps a second multiline Precalculus header and its published average toge
   assert.equal(selected.score, 90);
   assert.deepEqual(selected.assignments.map((item) => item.category), ['Exam']);
 });
+
+test('WebTESS sends a single course prefix and two stavg rows with the same title', () => {
+  const parsed = parseGradebookSummary([
+    '12003\tPrecalculus 12',
+    '<stavg>\t801\tMain spreadsheet\t81.2',
+    '<pubmark>\t1\t0\t2\t8\t0\t0\t25%\t80%\t...\tQuiz\t10',
+    '<stavg>\t802\tMain spreadsheet\t92.4',
+    '<pubmark>\t1\t0\t2\tEXC\t0\t0\t15%\tEXC\t...\tQuiz\t10',
+    '<pubmark>\t2\t0\t2\t9\t0\t0\t30%\t90%\t...\tExam\t10'
+  ].join('\r\n'));
+  assert.equal(parsed.score, 81.2);
+  assert.deepEqual(parsed.spreadsheets.map(s => [s.id, s.score]), [['801',81.2],['802',92.4]]);
+  const second = countedGrade(parsed, '802');
+  assert.equal(second.assignments.length, 2);
+  assert.equal(second.assignments[0].excused, true);
+  assert.equal(predictCourseScore(second, 'weight:25', 100), null);
+  assert.equal(predictCourseScore(second, 'weight:30', 100).score, 93.9);
+});
+
+test('sprdheading opens an unpublished sheet without inheriting the preceding mark', () => {
+  const parsed = parseGradebookSummary([
+    '<stavg>\t801\tMain spreadsheet\t88',
+    '<pubmark>\t1\t0\t2\t8\t0\t0\t25%\t80%\t...\tQuiz\t10',
+    '<sprdheading>\tNext term',
+    '<pubmark>\t2\t0\t2\t9\t0\t0\t30%\t90%\t...\tExam\t10'
+  ].join('\n'));
+  assert.deepEqual(parsed.spreadsheets.map(s => s.score), [88, null]);
+  assert.equal(countedGrade(parsed, parsed.spreadsheets[1].id).assignments[0].category, 'Exam');
+});

@@ -50,6 +50,7 @@ const els = {
   averageFormula: document.querySelector('#averageFormula'),
   detailTabs: document.querySelector('#detailTabs'),
   detailSubjectSelect: document.querySelector('#detailSubjectSelect'),
+  overviewSpreadsheets: document.querySelector('#overviewSpreadsheets'),
   detailSpreadsheetField: document.querySelector('#detailSpreadsheetField'),
   detailSpreadsheetSelect: document.querySelector('#detailSpreadsheetSelect'),
   gradeRows: document.querySelector('#gradeRows'),
@@ -845,6 +846,20 @@ function updateEffortDemoControls() {
 
 function renderPicker() {
   els.subjectPicker.innerHTML = '';
+  const overview = els.overviewSpreadsheets;
+  overview.replaceChildren();
+  for (const source of state.sourceGrades) {
+    if (source.spreadsheets.length < 2) continue;
+    const grade = state.grades.find((item) => item.subject === source.subject);
+    const label = document.createElement('label');
+    label.className = 'spreadsheet-field';
+    const select = document.createElement('select');
+    fillSpreadsheetSelect(select, source.spreadsheets, grade.countedSpreadsheetId);
+    select.addEventListener('change', () => chooseSpreadsheet(source.subject, select.value));
+    label.append(source.subject + ' · 选择计入均分的成绩表', select);
+    overview.append(label);
+  }
+  overview.hidden = !overview.childElementCount;
   if (!state.grades.length) {
     const empty = document.createElement('p');
     empty.className = 'muted inline-empty';
@@ -1073,12 +1088,18 @@ function roundHundredths(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
-function renderGradebookDetails() {
-  const grade = getSelectedGrades().find((item) => item.subject === state.detailSubject);
-  const spreadsheets = state.sourceGrades.find((item) => item.subject === grade?.subject)?.spreadsheets || [];
-  const selected = spreadsheets.find((sheet) => sheet.id === grade?.countedSpreadsheetId);
-  els.detailSpreadsheetField.hidden = spreadsheets.length <= 1;
-  const select = els.detailSpreadsheetSelect;
+function chooseSpreadsheet(subject, id) {
+  const source = state.sourceGrades.find((grade) => grade.subject === subject);
+  if (!source) return;
+  const next = countedGrade(source, id);
+  if (state.sheetKeyPrefix) {
+    try { localStorage.setItem(state.sheetKeyPrefix + source.subject, next.countedSpreadsheetId); } catch {}
+  }
+  state.grades = state.grades.map((grade) => grade.subject === source.subject ? next : grade);
+  render();
+}
+
+function fillSpreadsheetSelect(select, spreadsheets, selectedId) {
   select.replaceChildren(...spreadsheets.map((sheet, index) => {
     const option = document.createElement('option');
     option.value = sheet.id;
@@ -1087,7 +1108,16 @@ function renderGradebookDetails() {
     option.textContent = '成绩表 ' + (index + 1) + title + ' · ' + average;
     return option;
   }));
-  select.value = selected?.id || '';
+  select.value = selectedId || '';
+}
+
+function renderGradebookDetails() {
+  const grade = getSelectedGrades().find((item) => item.subject === state.detailSubject);
+  const spreadsheets = state.sourceGrades.find((item) => item.subject === grade?.subject)?.spreadsheets || [];
+  const selected = spreadsheets.find((sheet) => sheet.id === grade?.countedSpreadsheetId);
+  els.detailSpreadsheetField.hidden = spreadsheets.length <= 1;
+  const select = els.detailSpreadsheetSelect;
+  fillSpreadsheetSelect(select, spreadsheets, selected?.id);
 
   const assignments = grade?.assignments || [];
   const scoredAssignments = assignments.filter((item) => !item.excused);
@@ -2162,14 +2192,7 @@ els.detailSubjectSelect?.addEventListener('change', () => {
   setDetailSubject(els.detailSubjectSelect.value);
 });
 els.detailSpreadsheetSelect.addEventListener('change', () => {
-  const source = state.sourceGrades.find((grade) => grade.subject === state.detailSubject);
-  if (!source) return;
-  const next = countedGrade(source, els.detailSpreadsheetSelect.value);
-  if (state.sheetKeyPrefix) {
-    try { localStorage.setItem(state.sheetKeyPrefix + source.subject, next.countedSpreadsheetId); } catch {}
-  }
-  state.grades = state.grades.map((grade) => grade.subject === source.subject ? next : grade);
-  render();
+  chooseSpreadsheet(state.detailSubject, els.detailSpreadsheetSelect.value);
 });
 els.predictionCategory?.addEventListener('change', () => {
   state.predictionCategory = els.predictionCategory.value;
