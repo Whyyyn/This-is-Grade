@@ -125,11 +125,18 @@ export function createRealtimeController({ readStatus, enable, disable, getInput
         state.notice = `已启用 · Beta ${result.slot}/5 · 每天 06:00–24:00，每 5 分钟检查`;
         state.tone = 'ok';
       } else {
-        await disable();
+        const result = await disable();
         state.enrolled = false;
         state.enabled = false;
-        state.notice = '即时通知已关闭，服务器端登录资料已删除。';
-        state.tone = 'ok';
+        if (result && typeof result === 'object' && result.serverDeleted === false) {
+          state.notice = result.localRemoved
+            ? '已取消此浏览器的本地推送订阅。但未找到设备标识，无法确认或删除服务器端资料。'
+            : '未找到设备标识或本地推送订阅，无法确认或删除服务器端资料。';
+          state.tone = 'bad';
+        } else {
+          state.notice = '即时通知已关闭，服务器端登录资料已删除。';
+          state.tone = 'ok';
+        }
       }
       state.cleanupRequired = false;
     } catch (error) {

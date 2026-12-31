@@ -125,3 +125,60 @@ test('classifies a timeout while receiving the course page body', async (t) => {
     : { ok: true, status: 200, headers: new Headers(), text: async () => { throw new DOMException('body timed out', 'AbortError'); } });
   await assert.rejects(scrapeGradesWithSession(credentials), { code: 'upstream_timeout', stage: 'courses' });
 });
+
+test('returns X-History-Account matching session when SESSION_SECRET is configured', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.includes('/login')) return new Response('ok', { headers: { 'Set-Cookie': 'JSESSIONID=ok; Path=/webtess' } });
+    if (url.includes('/gradebook')) return new Response('<stavg>90</stavg>');
+    return new Response(coursePage);
+  });
+  const response = await onRequestPost({
+    request: new Request('https://grade.example/api/scrape', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials)
+    }),
+    env: { SESSION_SECRET: 'test-session-secret-more-than-24-chars' }
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('X-History-Account') || '', /^[0-9a-f]{64}$/);
+  assert.match(response.headers.get('Set-Cookie') || '', /^grade_session=/);
+});
+
+test('logs sanitized metadata when realtime notification sync fails without blocking grades', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.includes('/login')) return new Response('ok', { headers: { 'Set-Cookie': 'JSESSIONID=ok; Path=/webtess' } });
+    if (url.includes('/gradebook')) return new Response('<stavg>90</stavg>');
+    return new Response(coursePage);
+  });
+  const logs = t.mock.method(console, 'warn', () => {});
+  const deviceId = '1234567890-1234567890';
+  const response = await onRequestPost({
+    request: new Request('https://grade.example/api/scrape', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...credentials, realtimeDeviceId: deviceId })
+    }),
+    env: {
+      REALTIME_NOTIFICATIONS_ENABLED: 'true',
+      DB: {
+        prepare() {
+          return {
+            bind() {
+              return {
+                async first() { throw new Error(`no such table private-password student@example.com ${deviceId}`); }
+              };
+            }
+          };
+        }
+      }
+    }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(logs.mock.calls.length, 1);
+  assert.equal(logs.mock.calls[0].arguments[0], 'realtime_sync_failed');
+  assert.deepEqual(logs.mock.calls[0].arguments[1], {
+    code: 'missing_table',
+    stage: 'lookup',
+    errorName: 'Error'
+  });
+  assert.doesNotMatch(JSON.stringify(logs.mock.calls), /private-password|student@example\.com|1234567890-1234567890/);
+});

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRealtimeController, realtimeRequirements, registerPushWorker } from '../public/realtime-ui.js';
-import { onRequestGet, onRequestDelete } from '../functions/api/realtime.js';
+import { onRequestGet, onRequestDelete, onRequestPost } from '../functions/api/realtime.js';
+import { onRequestPost as createPushSubscription } from '../functions/api/push.js';
+import { REALTIME_NOTIFICATIONS_DEFAULT, realtimeNotificationsEnabled } from '../functions/_lib/realtime.js';
+import { runRealtimeChecks } from '../workers/push-scheduler.js';
 
 const readyInputs = () => ({ supported: true, permission: 'default', email: 'student@example.com', password: 'secret', inviteCode: 'invite' });
 const readyStatus = () => ({ configured: true, enrolled: false, enabled: false });
@@ -183,14 +186,30 @@ function apiContext({ env = {}, body, failSql = '', missingTable = '' } = {}) {
       WEBTESS_CREDENTIALS_KEY: 'a'.repeat(32),
       BETA_INVITE_CODES: 'a,b,c,d,e',
       VAPID_PUBLIC_KEY: 'B'.repeat(87),
+      REALTIME_NOTIFICATIONS_ENABLED: 'true',
       ...env
     },
     request: new Request('https://grades.example/api/realtime', body ? { method: 'DELETE', body: JSON.stringify(body) } : {})
   };
 }
 
+test('paused notifications reject new setup and skip background checks without contacting storage', async () => {
+  assert.equal(REALTIME_NOTIFICATIONS_DEFAULT, false);
+  assert.equal(realtimeNotificationsEnabled({}), false);
+  assert.equal(realtimeNotificationsEnabled({ REALTIME_NOTIFICATIONS_ENABLED: 'true' }), true);
+  assert.equal(realtimeNotificationsEnabled({ REALTIME_NOTIFICATIONS_ENABLED: 'false' }), false);
+  const ctx = { env: {} };
+  const status = await (await onRequestGet(ctx)).json();
+  assert.equal(status.featureEnabled, false);
+  assert.equal(status.configured, false);
+  assert.equal((await onRequestPost(ctx)).status, 410);
+  assert.equal((await createPushSubscription(ctx)).status, 410);
+  assert.equal((await runRealtimeChecks(ctx.env)).checked, 0);
+});
+
 test('server preflight requires all Pages configuration but never exposes invite codes or credentials', async () => {
   const good = await (await onRequestGet(apiContext())).json();
+  assert.equal(good.featureEnabled, true);
   assert.equal(good.configured, true);
   assert.equal(good.publicKey.length, 87);
   assert.equal('BETA_INVITE_CODES' in good, false);
@@ -233,4 +252,19 @@ test('a failed cleanup retry retains its lock until cleanup actually succeeds', 
   assert.equal(f.view().cleanupRequired, true);
   assert.equal(f.view().canEnable, false);
   assert.equal(f.view().canCleanup, true);
+});
+
+test('active beta cleanup does not claim server deletion when only local state was removed', async () => {
+  const f = fixture({
+    readStatus: async () => ({ ...readyStatus(), enrolled: false, enabled: false }),
+    enable: async () => { throw Object.assign(new Error('Rollback incomplete'), { cleanupRequired: true }); },
+    disable: async () => ({ serverDeleted: false, localRemoved: true })
+  });
+  await f.controller.load();
+  await f.controller.setEnabled(true);
+  await f.controller.setEnabled(false);
+  assert.equal(f.view().cleanupRequired, false);
+  assert.equal(f.view().tone, 'bad');
+  assert.match(f.view().message, /未找到设备标识/);
+  assert.doesNotMatch(f.view().message, /服务器端登录资料已删除/);
 });

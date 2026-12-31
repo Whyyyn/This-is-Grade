@@ -1,6 +1,7 @@
 import { scrapeGradesWithSession } from '../_lib/webtess.js';
 import {
   compactGradeSnapshot,
+  realtimeNotificationsEnabled,
   requireRealtimeSecret,
   resolveInviteSlot,
   sealRealtimeState
@@ -16,6 +17,9 @@ export async function onRequestOptions() {
 }
 
 export async function onRequestGet(context) {
+  if (!realtimeNotificationsEnabled(context.env)) {
+    return json({ featureEnabled: false, configured: false, enrolled: false, enabled: false });
+  }
   try {
     assertSameOrigin(context.request);
     const db = requireDb(context.env);
@@ -30,6 +34,7 @@ export async function onRequestGet(context) {
       db.prepare('SELECT 1 AS ready FROM push_subscriptions LIMIT 1').first()
     ]);
     return json({
+      featureEnabled: true,
       configured: realtimeConfigured(context.env),
       publicKey: String(context.env?.VAPID_PUBLIC_KEY || ''),
       enrolled: Boolean(row),
@@ -47,6 +52,7 @@ export async function onRequestGet(context) {
 }
 
 export async function onRequestPost(context) {
+  if (!realtimeNotificationsEnabled(context.env)) return json({ error: '即时成绩通知已暂停。' }, 410);
   try {
     assertSameOrigin(context.request);
     const db = requireDb(context.env);

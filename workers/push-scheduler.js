@@ -6,6 +6,7 @@ import {
   diffGradeSnapshots,
   isRealtimeCheckDue,
   openRealtimeState,
+  realtimeNotificationsEnabled,
   requireRealtimeSecret,
   sealRealtimeState
 } from '../functions/_lib/realtime.js';
@@ -18,7 +19,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/health') {
-      return Response.json({ ok: true, configured: hasVapidConfig(env) });
+      return Response.json({ ok: true, configured: realtimeNotificationsEnabled(env) && hasVapidConfig(env) });
     }
     if (url.pathname === '/test-scheduled' && env.ALLOW_TEST_ENDPOINT === 'true') {
       return Response.json({ realtime: await runRealtimeChecks(env, new Date()) });
@@ -28,6 +29,7 @@ export default {
 };
 
 export async function runRealtimeChecks(env, now = new Date()) {
+  if (!realtimeNotificationsEnabled(env)) return { checked: 0, changed: 0, unchanged: 0, failed: 0, paused: 0 };
   requireEnvironment(env);
   const secret = requireRealtimeSecret(env);
   webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY);

@@ -1,9 +1,12 @@
+import { realtimeNotificationsEnabled } from '../_lib/realtime.js';
+
 const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store'
 };
 
 export async function onRequestGet(context) {
+  if (!realtimeNotificationsEnabled(context.env)) return json({ configured: false, publicKey: '' });
   return json({
     configured: Boolean(context.env?.VAPID_PUBLIC_KEY),
     publicKey: String(context.env?.VAPID_PUBLIC_KEY || '')
@@ -11,6 +14,7 @@ export async function onRequestGet(context) {
 }
 
 export async function onRequestPost(context) {
+  if (!realtimeNotificationsEnabled(context.env)) return json({ error: '即时成绩通知已暂停。' }, 410);
   try {
     assertSameOrigin(context.request);
     const db = requireDb(context.env);

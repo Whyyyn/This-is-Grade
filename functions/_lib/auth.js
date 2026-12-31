@@ -99,7 +99,7 @@ function base64UrlDecode(value) {
   return [...binary].map((char) => String.fromCharCode(char.charCodeAt(0))).join('');
 }
 
-function timingSafeEqual(a, b) {
+export function timingSafeEqual(a, b) {
   if (a.length !== b.length) return false;
   let mismatch = 0;
   for (let index = 0; index < a.length; index++) {

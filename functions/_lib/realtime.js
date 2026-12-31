@@ -4,6 +4,16 @@ export { diffGradeSnapshots };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+// Central default for both Pages Functions (including frontend status) and the Push Worker.
+// Override with REALTIME_NOTIFICATIONS_ENABLED="true" or "false" in environment variables.
+export const REALTIME_NOTIFICATIONS_DEFAULT = false;
+
+export function realtimeNotificationsEnabled(env) {
+  if (env?.REALTIME_NOTIFICATIONS_ENABLED === 'true') return true;
+  if (env?.REALTIME_NOTIFICATIONS_ENABLED === 'false') return false;
+  return REALTIME_NOTIFICATIONS_DEFAULT;
+}
+
 export async function sealRealtimeState(value, secret, deviceId) {
   const key = await encryptionKey(secret);
   const iv = crypto.getRandomValues(new Uint8Array(12));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseGradebookSummary } from '../functions/_lib/webtess.js';
-import { countedGrade } from '../public/spreadsheet.js';
+import { countedGrade, sortGrades } from '../public/spreadsheet.js';
 import { predictCourseScore } from '../public/prediction.js';
 
 const precalculus = parseGradebookSummary([
@@ -71,4 +71,15 @@ test('sprdheading opens an unpublished sheet without inheriting the preceding ma
   ].join('\n'));
   assert.deepEqual(parsed.spreadsheets.map(s => s.score), [88, null]);
   assert.equal(countedGrade(parsed, parsed.spreadsheets[1].id).assignments[0].category, 'Exam');
+});
+
+test('sortGrades orders numeric scores descending, ties alphabetically, and places unpublished scores last', () => {
+  const sorted = sortGrades([
+    { subject: 'Art', score: null },
+    { subject: 'Physics', score: 88 },
+    { subject: 'Biology', score: 88 },
+    { subject: 'Chemistry', score: 95 },
+    { subject: 'Advisor', score: null }
+  ]);
+  assert.deepEqual(sorted.map((g) => g.subject), ['Chemistry', 'Biology', 'Physics', 'Advisor', 'Art']);
 });

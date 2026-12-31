@@ -39,6 +39,12 @@ Run the migration in `migrations/0001_encrypted_grade_snapshots.sql`.
 
 Add a Pages secret named `SESSION_SECRET` with a long random value. This is only used to sign the login session cookie after a successful WebTESS scrape.
 
+### Pagination, Isolation, and Retention Policy
+
+- **Cross-tab account isolation**: `/api/scrape` returns an `X-History-Account` header derived from the active session. Every `GET`, `POST`, and `DELETE /api/history` request must include that matching header; if another tab switched accounts, the server rejects the request with HTTP `409` (`account_mismatch`) rather than reading, writing, or deleting the wrong account's data.
+- **Cursor-based pagination**: `GET /api/history` uses keyset pagination with `limit` (1–200, default 60) and optional `cursor`, returning `{ snapshots, hasMore, nextCursor }`. The dashboard loads the latest 120 snapshots for chart rendering; **导出加密备份** follows `nextCursor` across all pages so backups include every snapshot.
+- **Retention policy**: By default, encrypted snapshots are retained indefinitely until deleted by the user via **删除所有历史**. Operators may optionally set `HISTORY_RETENTION_MAX_SNAPSHOTS` (per-user max snapshot count) and/or `HISTORY_RETENTION_DAYS` (per-user max age in days) in Pages environment variables; pruning runs per user when new snapshots are saved.
+
 ## Local Dev
 
 Install Node.js, then:
@@ -55,6 +61,19 @@ builds `public/styles.css` before starting Wrangler. During style-heavy work, ru
 `npm run dev:css` in a second terminal to watch CSS changes.
 
 ## Background Push Setup
+
+The notification beta is controlled centrally by `REALTIME_NOTIFICATIONS_DEFAULT` in
+`functions/_lib/realtime.js` (currently `false`) and can be overridden with the
+`REALTIME_NOTIFICATIONS_ENABLED` environment variable (`"true"` / `"false"`).
+The frontend reads `featureEnabled` from `GET /api/realtime`, so there is no separate
+frontend flag file to keep in sync. While the beta is paused, devices that previously
+saved notification state still see an independent cleanup button in Settings to delete
+stored credentials and push subscriptions via `DELETE /api/realtime`.
+
+To re-enable the beta, set `REALTIME_NOTIFICATIONS_DEFAULT = true` in
+`functions/_lib/realtime.js` (or set `REALTIME_NOTIFICATIONS_ENABLED=true` in Pages
+and `wrangler.push.toml`) and restore the `* * * * *` Cron Trigger in
+`wrangler.push.toml` before deploying.
 
 The Pages project owns `/api/push`, `/api/realtime`, and the invitation-only UI.
 The push endpoint is transport for realtime grade changes only; there is no

@@ -13,3 +13,12 @@ export function countedGrade(grade, preferredId) {
     assignments: grade.assignments.filter((item) => item.spreadsheetId === sheet.id)
   };
 }
+
+export function sortGrades(grades) {
+  return [...grades].sort((a, b) => {
+    if (Number.isFinite(a.score) !== Number.isFinite(b.score)) return Number.isFinite(a.score) ? -1 : 1;
+    return Number.isFinite(a.score)
+      ? b.score - a.score || a.subject.localeCompare(b.subject)
+      : a.subject.localeCompare(b.subject);
+  });
+}

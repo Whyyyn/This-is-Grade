@@ -72,7 +72,7 @@
           </label>
           <button class="primary" type="submit">抓取并更新</button>
           </div>
-          <p class="sterile-only sterile-login-note"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3"/></svg><span>默认仅用于本次连接；开启通知 Beta 时需另行授权。</span></p>
+          <p class="sterile-only sterile-login-note"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3"/></svg><span>默认仅用于本次连接。</span></p>
         </form>
 
         <section class="panel average-panel">
@@ -389,25 +389,35 @@
               <small>在成绩明细中显示 ClassDojo 当前分数、今日目标和学期进度。</small>
             </span>
           </label>
-          <label class="feature-toggle realtime-feature-toggle">
-            <input id="realtimeFeatureToggle" type="checkbox" disabled aria-describedby="realtimeNote realtimeStatus realtimeRequirements" />
-            <span>
-              <strong>即时成绩通知 · 邀请 Beta</strong>
-              <small>限 5 人；每天 06:00–24:00 每 5 分钟检查。服务器会加密保存 WebTESS 登录资料，成绩变化后立即推送。</small>
-            </span>
-          </label>
-          <div id="realtimeControls" class="push-controls realtime-controls">
-            <label>
-              <span>邀请码</span>
-              <input id="realtimeInviteCode" type="password" autocomplete="off" placeholder="输入 Beta 邀请码" />
+          <div id="realtimeSettingsSection" hidden>
+            <label class="feature-toggle realtime-feature-toggle">
+              <input id="realtimeFeatureToggle" type="checkbox" disabled aria-describedby="realtimeNote realtimeStatus realtimeRequirements" />
+              <span>
+                <strong>即时成绩通知 · 邀请 Beta</strong>
+                <small>限 5 人；每天 06:00–24:00 每 5 分钟检查。服务器会加密保存 WebTESS 登录资料，成绩变化后立即推送。</small>
+              </span>
             </label>
-            <p id="realtimeNote" class="settings-note realtime-note">新用户需先填写邀请码，以及首页的 WebTESS 邮箱和密码，完成下列准备后才能勾选。勾选后才会申请浏览器通知权限，并由服务器验证邀请码和登录资料。</p>
-            <p id="realtimeStatus" class="settings-note push-status" role="status" aria-live="polite" aria-atomic="true">正在检查通知服务状态…</p>
-            <ul id="realtimeRequirements" class="settings-note realtime-requirements" aria-label="启用即时通知前需要完成的准备"></ul>
+            <div id="realtimeControls" class="push-controls realtime-controls">
+              <label>
+                <span>邀请码</span>
+                <input id="realtimeInviteCode" type="password" autocomplete="off" placeholder="输入 Beta 邀请码" />
+              </label>
+              <p id="realtimeNote" class="settings-note realtime-note">新用户需先填写邀请码，以及首页的 WebTESS 邮箱和密码，完成下列准备后才能勾选。勾选后才会申请浏览器通知权限，并由服务器验证邀请码和登录资料。</p>
+              <p id="realtimeStatus" class="settings-note push-status" role="status" aria-live="polite" aria-atomic="true">正在检查通知服务状态…</p>
+              <ul id="realtimeRequirements" class="settings-note realtime-requirements" aria-label="启用即时通知前需要完成的准备"></ul>
+              <div class="realtime-actions">
+                <button id="realtimeLoginButton" class="ghost compact" type="button">前往填写登录资料</button>
+                <button id="realtimeRetryButton" class="ghost compact" type="button">重新检查</button>
+                <button id="realtimeDisableButton" class="ghost compact" type="button" hidden>关闭并删除资料</button>
+              </div>
+            </div>
+          </div>
+          <div id="realtimeCleanupSection" class="push-controls realtime-cleanup" hidden>
+            <p id="realtimeCleanupNote" class="settings-note realtime-note">即时成绩通知 Beta 目前已暂停。检测到此浏览器曾保留通知设置，你可以随时删除服务器端的加密登录资料并取消本地推送订阅。</p>
+            <p id="realtimeCleanupStatus" class="settings-note push-status" role="status" aria-live="polite" aria-atomic="true"></p>
             <div class="realtime-actions">
-              <button id="realtimeLoginButton" class="ghost compact" type="button">前往填写登录资料</button>
-              <button id="realtimeRetryButton" class="ghost compact" type="button">重新检查</button>
-              <button id="realtimeDisableButton" class="ghost compact" type="button" hidden>关闭并删除资料</button>
+              <button id="realtimeCleanupRetryButton" class="ghost compact" type="button" hidden>重新检查</button>
+              <button id="realtimeCleanupButton" class="ghost compact" type="button" hidden>关闭并删除资料</button>
             </div>
           </div>
         </fieldset>

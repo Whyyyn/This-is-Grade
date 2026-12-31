@@ -4,7 +4,9 @@ compatibility_date = "2026-06-10"
 compatibility_flags = ["nodejs_compat"]
 
 [triggers]
-crons = ["* * * * *"]
+# Restore ["* * * * *"] when re-enabling REALTIME_NOTIFICATIONS_DEFAULT in functions/_lib/realtime.js
+# or setting REALTIME_NOTIFICATIONS_ENABLED = "true".
+crons = []
 
 [[d1_databases]]
 binding = "DB"

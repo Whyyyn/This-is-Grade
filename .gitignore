@@ -3,3 +3,4 @@ node_modules/
 .dev.vars*
 data/grades.json
 data/gradebook-debug.json
+.DS_Store
